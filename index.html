@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kavach Control Center — Brahmachari Kavach Admin</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --navy-900: #0b162c;
+      --navy-800: #132342;
+      --navy-700: #1d355e;
+      --gold-500: #d4a017;
+      --gold-400: #eab308;
+      --saffron: #e65c00;
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --warning: #d97706;
+      --radius: 12px;
+      --shadow: 0 4px 16px rgba(11, 22, 44, 0.06);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    /* Utility */
+    .hidden { display: none !important; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary { background: var(--navy-800); color: #fff; }
+    .btn-primary:hover { background: var(--navy-700); }
+    .btn-gold { background: var(--gold-500); color: #fff; }
+    .btn-gold:hover { background: #b88a12; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-outline { background: #fff; color: var(--navy-800); border: 1px solid var(--border); }
+    .btn-outline:hover { background: #f8fafc; border-color: #cbd5e1; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .badge-active { background: #dcfce7; color: #166534; }
+    .badge-locked { background: #fee2e2; color: #991b1b; }
+    .badge-pending { background: #fef3c7; color: #92400e; }
+    .badge-released { background: #e2e8f0; color: #475569; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--navy-900);
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 500;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      z-index: 9999;
+      border-left: 4px solid var(--gold-500);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.25s ease;
+      pointer-events: none;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    /* Login Screen */
+    #login-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: linear-gradient(135deg, var(--navy-900) 0%, var(--navy-700) 100%);
+    }
+    .login-card {
+      background: var(--surface);
+      width: 100%;
+      max-width: 420px;
+      padding: 36px 32px;
+      border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+    }
+    .brand-logo-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 24px;
+      text-align: center;
+    }
+    .brand-logo-wrap h1 {
+      font-size: 20px;
+      color: var(--navy-900);
+      margin-top: 12px;
+      letter-spacing: 0.4px;
+    }
+    .brand-logo-wrap p {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .form-group { margin-bottom: 16px; }
+    .form-group label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--navy-800);
+      margin-bottom: 6px;
+    }
+    .form-control {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+      transition: border 0.15s;
+      font-family: inherit;
+    }
+    .form-control:focus { border-color: var(--navy-800); box-shadow: 0 0 0 3px rgba(19,35,66,0.08); }
+    textarea.form-control { resize: vertical; min-height: 70px; }
+
+    /* Main App Layout */
+    header.topbar {
+      background: var(--navy-900);
+      color: #fff;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.15);
+    }
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .topbar-brand h2 { font-size: 17px; font-weight: 700; letter-spacing: 0.3px; }
+    .topbar-brand span { font-size: 11.5px; color: var(--gold-400); display: block; }
+    .topbar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px 20px 60px;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      padding: 18px 20px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+    .kpi-value { font-size: 28px; font-weight: 800; color: var(--navy-900); }
+    .kpi-sub { font-size: 12px; color: var(--muted); }
+
+    /* Tabs */
+    .tabs-nav {
+      display: flex;
+      gap: 8px;
+      border-bottom: 2px solid var(--border);
+      margin-bottom: 24px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      background: none;
+      border: none;
+      padding: 12px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      margin-bottom: -2px;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { color: var(--navy-800); }
+    .tab-btn.active { color: var(--navy-900); border-bottom-color: var(--gold-500); }
+
+    /* Cards & Tables */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-header h3 { font-size: 16px; color: var(--navy-900); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    th {
+      background: #f8fafc;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    tr:hover td { background: #fafbfd; }
+
+    /* Grid layouts */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    .form-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .two-col { grid-template-columns: 1fr; }
+    }
+
+    /* Spiritual Preview Phone */
+    .phone-preview {
+      background: linear-gradient(160deg, #1a0f07 0%, #3d1c04 100%);
+      color: #fff;
+      border-radius: 26px;
+      padding: 24px 20px;
+      border: 6px solid #1e293b;
+      box-shadow: 0 14px 30px rgba(0,0,0,0.25);
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .phone-preview-time { font-size: 38px; font-weight: 700; letter-spacing: 1px; margin-top: 8px; }
+    .phone-preview-date { font-size: 12px; color: #fcd34d; margin-bottom: 16px; }
+    .phone-preview-img {
+      width: 100%;
+      height: 140px;
+      object-fit: cover;
+      border-radius: 12px;
+      margin-bottom: 14px;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.06);
+    }
+    .phone-sloka-box {
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(234, 179, 8, 0.35);
+      border-radius: 12px;
+      padding: 14px;
+      text-align: left;
+    }
+    .phone-sloka-ref { font-size: 11px; font-weight: 700; color: var(--gold-400); margin-bottom: 6px; text-transform: uppercase; }
+    .phone-sloka-skt { font-size: 13px; color: #fef08a; margin-bottom: 8px; line-height: 1.5; }
+    .phone-sloka-en { font-size: 12px; color: #f1f5f9; margin-bottom: 8px; }
+    .phone-sloka-hi { font-size: 12px; color: #cbd5e1; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 6px; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 22, 44, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 1000;
+    }
+    .modal {
+      background: #fff;
+      width: 100%;
+      max-width: 460px;
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 20px 45px rgba(0,0,0,0.25);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .pairing-code-display {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 6px;
+      text-align: center;
+      padding: 16px;
+      background: #f8fafc;
+      border: 2px dashed var(--gold-500);
+      border-radius: 10px;
+      color: var(--navy-900);
+      margin: 14px 0;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Toast Notification -->
+  <div id="toast"></div>
+
+  <!-- ================= LOGIN SCREEN ================= -->
+  <section id="login-screen">
+    <div class="login-card">
+      <div class="brand-logo-wrap">
+        <!-- Custom SVG Shield + Gaudiya Vaishnava Tilak -->
+        <svg width="58" height="58" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M32 4L8 14V30C8 45.5 18.2 58.6 32 62C45.8 58.6 56 45.5 56 30V14L32 4Z" fill="#0b162c" stroke="#d4a017" stroke-width="3"/>
+          <path d="M25 18V36C25 39.5 28 42 32 42C36 42 39 39.5 39 36V18" stroke="#eab308" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M32 42C29 45 29 49 32 52C35 49 35 45 32 42Z" fill="#eab308"/>
+        </svg>
+        <h1>KAVACH CONTROL CENTER</h1>
+        <p>Brahmachari Kavach — Ashram Admin Portal</p>
+      </div>
+
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-email">Admin Email</label>
+          <input type="email" id="login-email" class="form-control" placeholder="admin@ashram.org" required />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" class="form-control" placeholder="••••••••" required />
+        </div>
+        <button type="submit" id="login-btn" class="btn btn-primary" style="width:100%; padding:11px;">
+          Sign In to Control Center
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ================= MAIN DASHBOARD ================= -->
+  <div id="dashboard-app" class="hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <svg width="36" height="36" viewBox="0 0 64 64" fill="none">
+          <path d="M32 4L8 14V30C8 45.5 18.2 58.6 32 62C45.8 58.6 56 45.5 56 30V14L32 4Z" fill="#132342" stroke="#eab308" stroke-width="3.5"/>
+          <path d="M25 18V36C25 39.5 28 42 32 42C36 42 39 39.5 39 36V18" stroke="#eab308" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M32 42C29 45 29 49 32 52C35 49 35 45 32 42Z" fill="#eab308"/>
+        </svg>
+        <div>
+          <h2>Kavach Control Center</h2>
+          <span>Brahmachari Kavach — 100% Admin Controlled</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="btn btn-gold btn-sm" onclick="openEnrollModal()">+ Enroll New Phone</button>
+        <button class="btn btn-danger btn-sm" onclick="lockAllDevices()">Lock All Phones Now</button>
+        <button class="btn btn-outline btn-sm" onclick="refreshAllData()">Refresh</button>
+        <button class="btn btn-outline btn-sm" onclick="signOut()">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- KPI Row -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Total Enrolled Phones</span>
+          <span class="kpi-value" id="kpi-total">0</span>
+          <span class="kpi-sub">Active & Pending Residents</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Active / Daytime</span>
+          <span class="kpi-value" id="kpi-active" style="color:var(--success);">0</span>
+          <span class="kpi-sub">VPN Whitelist Running</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Currently Locked</span>
+          <span class="kpi-value" id="kpi-locked" style="color:var(--saffron);">0</span>
+          <span class="kpi-sub">Night / Sādhana / Forced</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Tamper & Safety Alerts</span>
+          <span class="kpi-value" id="kpi-alerts" style="color:var(--danger);">0</span>
+          <span class="kpi-sub">Recent Audit Events</span>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="tabs-nav">
+        <button class="tab-btn active" data-tab="tab-fleet" onclick="switchTab('tab-fleet')">1. Fleet Overview</button>
+        <button class="tab-btn" data-tab="tab-detail" onclick="switchTab('tab-detail')">2. Resident Detail</button>
+        <button class="tab-btn" data-tab="tab-policy" onclick="switchTab('tab-policy')">3. Master Policy & Schedule</button>
+        <button class="tab-btn" data-tab="tab-spiritual" onclick="switchTab('tab-spiritual')">4. Spiritual Lock Screen</button>
+      </nav>
+
+      <!-- TAB 1: FLEET OVERVIEW -->
+      <section id="tab-fleet" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h3>Enrolled Brahmachari Devices</h3>
+            <input type="text" id="fleet-search" class="form-control" style="max-width:260px;" placeholder="Search resident or room..." oninput="renderFleetTable()" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Resident</th>
+                  <th>Room</th>
+                  <th>Pairing Code</th>
+                  <th>Status</th>
+                  <th>Battery</th>
+                  <th>Last Seen</th>
+                  <th>Quick Actions</th>
+                </tr>
+              </thead>
+              <tbody id="fleet-tbody">
+                <tr><td colspan="7" style="text-align:center; color:var(--muted);">Loading devices...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Recent Tamper & Safety Alerts</h3>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Resident</th>
+                  <th>Event Type</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="alerts-tbody">
+                <tr><td colspan="4" style="text-align:center; color:var(--muted);">No alerts recorded.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: RESIDENT DETAIL -->
+      <section id="tab-detail" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3>Select Resident Device</h3>
+            <select id="detail-device-select" class="form-control" style="max-width:300px;" onchange="loadResidentDetail(this.value)">
+              <option value="">-- Choose a resident --</option>
+            </select>
+          </div>
+
+          <div id="detail-content" class="hidden">
+            <div class="kpi-grid" style="margin-bottom:20px;">
+              <div class="kpi-card">
+                <span class="kpi-label">Pairing Code</span>
+                <span class="kpi-value" id="det-code" style="font-size:22px; letter-spacing:2px;">------</span>
+                <span class="kpi-sub" id="det-room">Room --</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Today's Screen Time</span>
+                <span class="kpi-value" id="det-screen" style="font-size:22px;">0m</span>
+                <span class="kpi-sub" id="det-unlocks">0 unlocks today</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Current Status</span>
+                <span class="kpi-value" id="det-status" style="font-size:20px;">--</span>
+                <span class="kpi-sub" id="det-battery">Battery: --%</span>
+              </div>
+            </div>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:22px;">
+              <button class="btn btn-danger btn-sm" onclick="deviceAction('lock')">Force Lock (1 Hour)</button>
+              <button class="btn btn-gold btn-sm" onclick="deviceAction('unlock')">15-Min Emergency Unlock</button>
+              <button class="btn btn-outline btn-sm" onclick="deviceAction('release')">Release Device Owner</button>
+              <button class="btn btn-outline btn-sm" style="color:var(--danger);" onclick="deviceAction('delete')">Remove Record</button>
+            </div>
+
+            <div class="two-col">
+              <div class="card" style="margin-bottom:0;">
+                <h4 style="margin-bottom:12px;">App Usage Breakdown (Today)</h4>
+                <div id="det-app-usage" style="font-size:13.5px; color:var(--muted);">No usage synced yet today.</div>
+              </div>
+              <div class="card" style="margin-bottom:0;">
+                <h4 style="margin-bottom:12px;">Device Audit Logs</h4>
+                <div id="det-audit-logs" style="font-size:13px; color:var(--muted);">No events logged for this device.</div>
+              </div>
+            </div>
+          </div>
+
+          <p id="detail-empty" style="color:var(--muted); text-align:center; padding:20px;">
+            Select a resident from the dropdown above or click <strong>View</strong> in Fleet Overview.
+          </p>
+        </div>
+      </section>
+
+      <!-- TAB 3: MASTER POLICY & SCHEDULE -->
+      <section id="tab-policy" class="tab-panel hidden">
+        <form id="policy-form" class="card">
+          <div class="card-header">
+            <h3>Global Ashram Policy & Schedule</h3>
+            <button type="submit" class="btn btn-primary">Save & Push Policy to All Phones</button>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="pol-lock-start">Night Lock Start (Default 10:00 PM)</label>
+              <input type="time" id="pol-lock-start" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label for="pol-lock-end">Night Lock End (Default 05:00 AM)</label>
+              <input type="time" id="pol-lock-end" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label for="pol-pin">Offline Admin Master PIN</label>
+              <input type="text" id="pol-pin" class="form-control" maxlength="10" required />
+            </div>
+          </div>
+
+          <div class="form-row" style="margin-top:8px; padding-top:14px; border-top:1px solid var(--border);">
+            <div class="form-group">
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-top:26px;">
+                <input type="checkbox" id="pol-sadhana-enabled" />
+                Enable Optional Morning Sādhana Lock
+              </label>
+            </div>
+            <div class="form-group">
+              <label for="pol-sadhana-start">Sādhana Lock Start</label>
+              <input type="time" id="pol-sadhana-start" class="form-control" />
+            </div>
+            <div class="form-group">
+              <label for="pol-sadhana-end">Sādhana Lock End</label>
+              <input type="time" id="pol-sadhana-end" class="form-control" />
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top:8px; max-width:460px;">
+            <label for="pol-dns">Locked Private DNS (Adult Content Filter)</label>
+            <select id="pol-dns" class="form-control">
+              <option value="family-filter-dns.cleanbrowsing.org">CleanBrowsing Family (Recommended)</option>
+              <option value="family.cloudflare-dns.com">Cloudflare for Families</option>
+              <option value="dns-family.adguard.com">AdGuard Family DNS</option>
+            </select>
+          </div>
+
+          <div style="margin-top:24px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:10px;">
+              <h4>App & Internet Whitelist Matrix</h4>
+              <div style="display:flex; gap:8px;">
+                <input type="text" id="new-pkg-input" class="form-control" style="width:240px; padding:6px 10px; font-size:12.5px;" placeholder="Add package ID (e.g. com.app.id)" />
+                <button type="button" class="btn btn-outline btn-sm" onclick="addCustomPackage()">+ Add App</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>App Name / Package ID</th>
+                    <th style="text-align:center;">Can Open (Daytime)</th>
+                    <th style="text-align:center;">Internet Allowed (VPN)</th>
+                  </tr>
+                </thead>
+                <tbody id="policy-apps-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- TAB 4: SPIRITUAL LOCK SCREEN MANAGER -->
+      <section id="tab-spiritual" class="tab-panel hidden">
+        <div class="two-col">
+          <div>
+            <form id="sloka-form" class="card">
+              <div class="card-header">
+                <h3>Add / Update Daily Śloka (Vedabase)</h3>
+                <button type="button" class="btn btn-outline btn-sm" onclick="resetSlokaForm()">Clear Form</button>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="slk-date">Display Date</label>
+                  <input type="date" id="slk-date" class="form-control" required />
+                </div>
+                <div class="form-group">
+                  <label for="slk-ref">Verse Reference (e.g., BG 6.35, SB 1.2.6)</label>
+                  <input type="text" id="slk-ref" class="form-control" placeholder="BG 6.35" required oninput="updatePreview()" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="slk-img">Deity / Śrīla Prabhupāda Image URL (Optional)</label>
+                <input type="url" id="slk-img" class="form-control" placeholder="https://..." oninput="updatePreview()" />
+              </div>
+
+              <div class="form-group">
+                <label for="slk-skt">Sanskrit Śloka</label>
+                <textarea id="slk-skt" class="form-control" required oninput="updatePreview()"></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="slk-en">English Translation (Śrīla Prabhupāda)</label>
+                <textarea id="slk-en" class="form-control" required oninput="updatePreview()"></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="slk-hi">Hindi Translation (हिन्दी अनुवाद)</label>
+                <textarea id="slk-hi" class="form-control" required oninput="updatePreview()"></textarea>
+              </div>
+
+              <button type="submit" class="btn btn-primary" style="width:100%;">Save Śloka to Schedule</button>
+            </form>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Scheduled Spiritual Playlist</h3>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Verse</th>
+                      <th>English Excerpt</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sloka-tbody">
+                    <tr><td colspan="4" style="text-align:center; color:var(--muted);">Loading ślokas...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Phone Preview -->
+          <div class="card" style="position:sticky; top:84px;">
+            <div class="card-header">
+              <h3>Live Lock Screen Preview</h3>
+            </div>
+            <div class="phone-preview">
+              <div style="font-size:11px; letter-spacing:1.2px; color:#eab308; text-transform:uppercase;">Brahmachari Kavach • Night Lock</div>
+              <div class="phone-preview-time">10:08 PM</div>
+              <div class="phone-preview-date" id="prev-date">Scheduled Preview</div>
+              <img id="prev-img" class="phone-preview-img hidden" alt="Darshan Preview" />
+              <div class="phone-sloka-box">
+                <div class="phone-sloka-ref" id="prev-ref">BG 6.35</div>
+                <div class="phone-sloka-skt" id="prev-skt">असंशयं महाबाहो मनो दुर्निग्रहं चलम् । अभ्यासेन तु कौन्तेय वैराग्येण च गृह्यते ॥</div>
+                <div class="phone-sloka-en" id="prev-en">O mighty-armed son of Kuntī, it is undoubtedly very difficult to curb the restless mind, but it is possible by suitable practice and by detachment.</div>
+                <div class="phone-sloka-hi" id="prev-hi">हे महाबाहो कुन्तीपुत्र! निःसन्देह चंचल मन को वश में करना अत्यन्त कठिन है, किन्तु उपयुक्त अभ्यास तथा विरक्ति द्वारा ऐसा सम्भव है।</div>
+              </div>
+              <div style="margin-top:16px; display:flex; justify-content:space-between; font-size:11px; color:#cbd5e1;">
+                <span>Emergency Call</span>
+                <span>Admin PIN</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ================= ENROLL DEVICE MODAL ================= -->
+  <div id="enroll-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Enroll New Resident Phone</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeEnrollModal()">✕</button>
+      </div>
+
+      <form id="enroll-form">
+        <div class="form-group">
+          <label for="enr-name">Brahmachari Name</label>
+          <input type="text" id="enr-name" class="form-control" placeholder="e.g., Raghav Das" required />
+        </div>
+        <div class="form-group">
+          <label for="enr-room">Room Number</label>
+          <input type="text" id="enr-room" class="form-control" placeholder="e.g., 104" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Generate 6-Digit Pairing Code</button>
+      </form>
+
+      <div id="enroll-result" class="hidden">
+        <p style="font-size:13px; color:var(--muted); text-align:center;">
+          Enter this 6-digit code in the <strong>Brahmachari Kavach</strong> app on the resident's phone:
+        </p>
+        <div class="pairing-code-display" id="generated-code">000000</div>
+        <button class="btn btn-gold" style="width:100%;" onclick="closeEnrollModal()">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SUPABASE CONFIGURATION — PASTE YOUR ANON / PUBLISHABLE KEY BELOW
+    // =========================================================================
+    const DEFAULT_SUPABASE_URL = "https://loacdmtbfagqlnfpfmke.supabase.co";
+    const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_LHwLrmBjVXdF-WUvNr7WGg_XtH-cvq_";
+
+    let supabaseClient = null;
+    let devicesCache = [];
+    let slokasCache = [];
+    let auditCache = [];
+    let currentPolicy = null;
+    let selectedDeviceId = null;
+
+    const KNOWN_APPS = {
+      'com.google.android.apps.nbu.paisa.user': 'Google Pay (UPI)',
+      'com.phonepe.app': 'PhonePe (UPI)',
+      'net.one97.paytm': 'Paytm (UPI)',
+      'com.ubercab': 'Uber',
+      'com.olacabs.customer': 'Ola Cabs',
+      'com.rapido.passenger': 'Rapido',
+      'com.google.android.apps.maps': 'Google Maps',
+      'com.google.android.dialer': 'Phone / Dialer',
+      'com.google.android.apps.messaging': 'Messages (SMS / OTP)',
+      'com.google.android.deskclock': 'Clock / Alarm',
+      'com.google.android.contacts': 'Contacts',
+      'com.google.android.gms': 'Google Play Services (Required)',
+      'com.google.android.webview': 'Android System WebView (Required)',
+      'com.brahmacharikavach.control': 'Brahmachari Kavach (Required)'
+    };
+
+    // =========================================================================
+    // 2. INITIALIZATION & AUTHENTICATION
+    // =========================================================================
+    function initSupabase() {
+      const url = DEFAULT_SUPABASE_URL.trim();
+      const key = DEFAULT_SUPABASE_ANON_KEY.trim();
+
+      if (!url || !key || key === "PASTE_YOUR_SUPABASE_ANON_KEY_HERE") {
+        supabaseClient = null;
+        return false;
+      }
+      supabaseClient = window.supabase.createClient(url, key);
+      return true;
+    }
+
+    async function checkSession() {
+      if (!initSupabase()) return;
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (session) {
+        showDashboard();
+      }
+    }
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!supabaseClient && !initSupabase()) {
+        return showToast("Supabase Anon Key is not configured in index.html.");
+      }
+      const btn = document.getElementById('login-btn');
+      btn.disabled = true;
+      btn.textContent = "Signing in...";
+
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+
+      const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      btn.disabled = false;
+      btn.textContent = "Sign In to Control Center";
+
+      if (error) {
+        showToast("Login failed: " + error.message);
+      } else {
+        showToast("Welcome to Kavach Control Center");
+        showDashboard();
+      }
+    });
+
+    async function signOut() {
+      if (supabaseClient) await supabaseClient.auth.signOut();
+      document.getElementById('dashboard-app').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+      showToast("Signed out.");
+    }
+
+    function showDashboard() {
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('dashboard-app').classList.remove('hidden');
+      refreshAllData();
+    }
+
+    // =========================================================================
+    // 3. DATA LOADING
+    // =========================================================================
+    async function refreshAllData() {
+      if (!supabaseClient) return;
+      await Promise.all([loadDevices(), loadAuditLogs(), loadPolicy(), loadSlokas()]);
+      updateKPIs();
+      showToast("Dashboard synced with Supabase.");
+    }
+
+    async function loadDevices() {
+      const { data, error } = await supabaseClient
+        .from('devices')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) return showToast("Error loading devices: " + error.message);
+      devicesCache = data || [];
+      renderFleetTable();
+      populateDeviceDropdown();
+    }
+
+    async function loadAuditLogs() {
+      const { data, error } = await supabaseClient
+        .from('audit_logs')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(30);
+      if (error) return;
+      auditCache = data || [];
+      renderAlertsTable();
+    }
+
+    async function loadPolicy() {
+      const { data, error } = await supabaseClient
+        .from('admin_policies')
+        .select('*')
+        .eq('id', 'global')
+        .single();
+      if (error || !data) return;
+      currentPolicy = data;
+      document.getElementById('pol-lock-start').value = (data.lock_start || '22:00:00').slice(0, 5);
+      document.getElementById('pol-lock-end').value = (data.lock_end || '05:00:00').slice(0, 5);
+      document.getElementById('pol-sadhana-enabled').checked = !!data.sadhana_lock_enabled;
+      document.getElementById('pol-sadhana-start').value = (data.sadhana_start || '05:00:00').slice(0, 5);
+      document.getElementById('pol-sadhana-end').value = (data.sadhana_end || '07:30:00').slice(0, 5);
+      document.getElementById('pol-dns').value = data.private_dns_host || 'family-filter-dns.cleanbrowsing.org';
+      document.getElementById('pol-pin').value = data.admin_master_pin || '108108';
+      renderPolicyAppsTable();
+    }
+
+    async function loadSlokas() {
+      const { data, error } = await supabaseClient
+        .from('spiritual_playlist')
+        .select('*')
+        .order('display_date', { ascending: true });
+      if (error) return;
+      slokasCache = data || [];
+      renderSlokaTable();
+      if (slokasCache.length > 0 && !document.getElementById('slk-ref').value) {
+        previewSlokaObj(slokasCache[0]);
+      }
+    }
+
+    // =========================================================================
+    // 4. RENDERING & INTERACTIONS
+    // =========================================================================
+    function updateKPIs() {
+      document.getElementById('kpi-total').textContent = devicesCache.length;
+      document.getElementById('kpi-active').textContent = devicesCache.filter(d => d.status === 'active').length;
+      document.getElementById('kpi-locked').textContent = devicesCache.filter(d => d.status === 'locked').length;
+      document.getElementById('kpi-alerts').textContent = auditCache.length;
+    }
+
+    function renderFleetTable() {
+      const q = (document.getElementById('fleet-search').value || '').toLowerCase();
+      const filtered = devicesCache.filter(d =>
+        (d.resident_name || '').toLowerCase().includes(q) ||
+        (d.room_no || '').toLowerCase().includes(q) ||
+        (d.pairing_code || '').includes(q)
+      );
+
+      const tbody = document.getElementById('fleet-tbody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--muted);">No enrolled phones found. Click <strong>+ Enroll New Phone</strong> to add one.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(d => `
+        <tr>
+          <td><strong>${escapeHtml(d.resident_name)}</strong></td>
+          <td>${escapeHtml(d.room_no || '—')}</td>
+          <td><code>${escapeHtml(d.pairing_code)}</code></td>
+          <td><span class="badge badge-${d.status || 'pending'}">${escapeHtml(d.status || 'pending')}</span></td>
+          <td>${d.battery_level ?? 100}%</td>
+          <td>${d.last_seen ? new Date(d.last_seen).toLocaleString() : 'Never'}</td>
+          <td style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="btn btn-danger btn-sm" onclick="quickDeviceStatus('${d.id}', 'lock')">Lock</button>
+            <button class="btn btn-gold btn-sm" onclick="quickDeviceStatus('${d.id}', 'unlock')">15m Unlock</button>
+            <button class="btn btn-outline btn-sm" onclick="openDeviceDetail('${d.id}')">View</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderAlertsTable() {
+      const tbody = document.getElementById('alerts-tbody');
+      if (auditCache.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--muted);">No tamper or safety alerts recorded.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = auditCache.map(a => {
+        const dev = devicesCache.find(d => d.id === a.device_id);
+        return `
+          <tr>
+            <td>${new Date(a.created_at).toLocaleString()}</td>
+            <td>${dev ? escapeHtml(dev.resident_name) : 'Unknown'}</td>
+            <td><span class="badge badge-locked">${escapeHtml(a.event_type)}</span></td>
+            <td>${escapeHtml(a.details || '—')}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function populateDeviceDropdown() {
+      const sel = document.getElementById('detail-device-select');
+      const current = sel.value;
+      sel.innerHTML = `<option value="">-- Choose a resident --</option>` +
+        devicesCache.map(d => `<option value="${d.id}">${escapeHtml(d.resident_name)} (Room ${escapeHtml(d.room_no || '-')})</option>`).join('');
+      if (current) sel.value = current;
+    }
+
+    function openDeviceDetail(id) {
+      switchTab('tab-detail');
+      document.getElementById('detail-device-select').value = id;
+      loadResidentDetail(id);
+    }
+
+    async function loadResidentDetail(id) {
+      selectedDeviceId = id;
+      const content = document.getElementById('detail-content');
+      const empty = document.getElementById('detail-empty');
+      if (!id) {
+        content.classList.add('hidden');
+        empty.classList.remove('hidden');
+        return;
+      }
+      const dev = devicesCache.find(d => d.id === id);
+      if (!dev) return;
+
+      content.classList.remove('hidden');
+      empty.classList.add('hidden');
+
+      document.getElementById('det-code').textContent = dev.pairing_code;
+      document.getElementById('det-room').textContent = `Room ${dev.room_no || '—'}`;
+      document.getElementById('det-status').textContent = (dev.status || 'pending').toUpperCase();
+      document.getElementById('det-battery').textContent = `Battery: ${dev.battery_level ?? 100}%`;
+
+      const today = new Date().toISOString().slice(0, 10);
+      const { data: usage } = await supabaseClient
+        .from('device_usage_daily')
+        .select('*')
+        .eq('device_id', id)
+        .eq('usage_date', today)
+        .maybeSingle();
+
+      if (usage) {
+        document.getElementById('det-screen').textContent = `${usage.total_screen_minutes || 0}m`;
+        document.getElementById('det-unlocks').textContent = `${usage.unlock_count || 0} unlocks today`;
+        const apps = usage.app_usage_json || {};
+        const entries = Object.entries(apps);
+        document.getElementById('det-app-usage').innerHTML = entries.length
+          ? entries.map(([pkg, mins]) => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border);"><span>${escapeHtml(KNOWN_APPS[pkg] || pkg)}</span><strong>${mins}m</strong></div>`).join('')
+          : 'No app usage data yet.';
+      } else {
+        document.getElementById('det-screen').textContent = '0m';
+        document.getElementById('det-unlocks').textContent = '0 unlocks today';
+        document.getElementById('det-app-usage').textContent = 'No usage synced yet today.';
+      }
+
+      const devLogs = auditCache.filter(a => a.device_id === id);
+      document.getElementById('det-audit-logs').innerHTML = devLogs.length
+        ? devLogs.map(l => `<div style="padding:6px 0; border-bottom:1px solid var(--border);"><strong>${escapeHtml(l.event_type)}</strong> — ${escapeHtml(l.details || '')}<div style="font-size:11px; color:var(--muted);">${new Date(l.created_at).toLocaleString()}</div></div>`).join('')
+        : 'No tamper events logged for this device.';
+    }
+
+    // =========================================================================
+    // 5. DEVICE ACTIONS & ENROLLMENT
+    // =========================================================================
+    async function quickDeviceStatus(id, action) {
+      const now = new Date();
+      let payload = {};
+      if (action === 'lock') {
+        payload = { status: 'locked', force_lock_until: new Date(now.getTime() + 60 * 60 * 1000).toISOString() };
+      } else if (action === 'unlock') {
+        payload = { status: 'active', temp_unlock_until: new Date(now.getTime() + 15 * 60 * 1000).toISOString() };
+      } else if (action === 'release') {
+        payload = { status: 'released' };
+      }
+      const { error } = await supabaseClient.from('devices').update(payload).eq('id', id);
+      if (error) return showToast("Action failed: " + error.message);
+      showToast(`Device updated (${action}).`);
+      await loadDevices();
+      updateKPIs();
+      if (selectedDeviceId === id) loadResidentDetail(id);
+    }
+
+    async function deviceAction(action) {
+      if (!selectedDeviceId) return;
+      if (action === 'delete') {
+        if (!confirm("Permanently remove this device record from the dashboard?")) return;
+        const { error } = await supabaseClient.from('devices').delete().eq('id', selectedDeviceId);
+        if (error) return showToast("Delete failed: " + error.message);
+        showToast("Device removed.");
+        selectedDeviceId = null;
+        document.getElementById('detail-device-select').value = '';
+        loadResidentDetail('');
+        await loadDevices();
+        updateKPIs();
+        return;
+      }
+      await quickDeviceStatus(selectedDeviceId, action);
+    }
+
+    async function lockAllDevices() {
+      if (!confirm("Force lock ALL enrolled ashram phones immediately for 1 hour?")) return;
+      const until = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const { error } = await supabaseClient
+        .from('devices')
+        .update({ status: 'locked', force_lock_until: until })
+        .neq('status', 'released');
+      if (error) return showToast("Failed to lock all: " + error.message);
+      showToast("All active phones locked!");
+      await loadDevices();
+      updateKPIs();
+    }
+
+    function openEnrollModal() {
+      document.getElementById('enroll-form').classList.remove('hidden');
+      document.getElementById('enroll-result').classList.add('hidden');
+      document.getElementById('enroll-form').reset();
+      document.getElementById('enroll-modal').classList.remove('hidden');
+    }
+
+    function closeEnrollModal() {
+      document.getElementById('enroll-modal').classList.add('hidden');
+    }
+
+    document.getElementById('enroll-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('enr-name').value.trim();
+      const room = document.getElementById('enr-room').value.trim();
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+
+      const { error } = await supabaseClient.from('devices').insert({
+        resident_name: name,
+        room_no: room,
+        pairing_code: code,
+        status: 'pending'
+      });
+
+      if (error) return showToast("Enrollment error: " + error.message);
+      document.getElementById('generated-code').textContent = code;
+      document.getElementById('enroll-form').classList.add('hidden');
+      document.getElementById('enroll-result').classList.remove('hidden');
+      await loadDevices();
+      updateKPIs();
+    });
+
+    // =========================================================================
+    // 6. MASTER POLICY & APP WHITELIST
+    // =========================================================================
+    function renderPolicyAppsTable() {
+      if (!currentPolicy) return;
+      const allowed = new Set(currentPolicy.allowed_apps || []);
+      const internet = new Set(currentPolicy.internet_allowed_apps || []);
+      const allPkgs = Array.from(new Set([...Object.keys(KNOWN_APPS), ...allowed, ...internet]));
+
+      document.getElementById('policy-apps-tbody').innerHTML = allPkgs.map(pkg => `
+        <tr>
+          <td>
+            <strong>${escapeHtml(KNOWN_APPS[pkg] || pkg)}</strong>
+            <div style="font-size:11.5px; color:var(--muted);">${escapeHtml(pkg)}</div>
+          </td>
+          <td style="text-align:center;">
+            <input type="checkbox" class="chk-allow" data-pkg="${escapeHtml(pkg)}" ${allowed.has(pkg) ? 'checked' : ''} />
+          </td>
+          <td style="text-align:center;">
+            <input type="checkbox" class="chk-net" data-pkg="${escapeHtml(pkg)}" ${internet.has(pkg) ? 'checked' : ''} />
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function addCustomPackage() {
+      const input = document.getElementById('new-pkg-input');
+      const pkg = input.value.trim();
+      if (!pkg) return;
+      if (!currentPolicy.allowed_apps.includes(pkg)) currentPolicy.allowed_apps.push(pkg);
+      input.value = '';
+      renderPolicyAppsTable();
+    }
+
+    document.getElementById('policy-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const allowed_apps = Array.from(document.querySelectorAll('.chk-allow:checked')).map(el => el.dataset.pkg);
+      const internet_allowed_apps = Array.from(document.querySelectorAll('.chk-net:checked')).map(el => el.dataset.pkg);
+
+      const payload = {
+        lock_start: document.getElementById('pol-lock-start').value + ':00',
+        lock_end: document.getElementById('pol-lock-end').value + ':00',
+        sadhana_lock_enabled: document.getElementById('pol-sadhana-enabled').checked,
+        sadhana_start: (document.getElementById('pol-sadhana-start').value || '05:00') + ':00',
+        sadhana_end: (document.getElementById('pol-sadhana-end').value || '07:30') + ':00',
+        private_dns_host: document.getElementById('pol-dns').value,
+        admin_master_pin: document.getElementById('pol-pin').value.trim(),
+        allowed_apps,
+        internet_allowed_apps,
+        updated_at: new Date().toISOString()
+      };
+
+      const { error } = await supabaseClient.from('admin_policies').update(payload).eq('id', 'global');
+      if (error) return showToast("Error saving policy: " + error.message);
+      showToast("Master Policy saved & pushed to Supabase!");
+      loadPolicy();
+    });
+
+    // =========================================================================
+    // 7. SPIRITUAL LOCK SCREEN MANAGER
+    // =========================================================================
+    function renderSlokaTable() {
+      const tbody = document.getElementById('sloka-tbody');
+      if (slokasCache.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--muted);">No ślokas scheduled yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = slokasCache.map(s => `
+        <tr>
+          <td style="white-space:nowrap;"><strong>${escapeHtml(s.display_date)}</strong></td>
+          <td style="white-space:nowrap;"><span class="badge badge-pending">${escapeHtml(s.verse_ref)}</span></td>
+          <td style="max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(s.english_translation)}</td>
+          <td style="white-space:nowrap;">
+            <button class="btn btn-outline btn-sm" onclick="editSloka('${s.id}')">Edit</button>
+            <button class="btn btn-outline btn-sm" style="color:var(--danger);" onclick="deleteSloka('${s.id}')">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function editSloka(id) {
+      const s = slokasCache.find(x => x.id === id);
+      if (!s) return;
+      document.getElementById('slk-date').value = s.display_date;
+      document.getElementById('slk-ref').value = s.verse_ref;
+      document.getElementById('slk-img').value = s.image_url || '';
+      document.getElementById('slk-skt').value = s.sanskrit_text;
+      document.getElementById('slk-en').value = s.english_translation;
+      document.getElementById('slk-hi').value = s.hindi_translation;
+      previewSlokaObj(s);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function deleteSloka(id) {
+      if (!confirm("Delete this scheduled śloka?")) return;
+      const { error } = await supabaseClient.from('spiritual_playlist').delete().eq('id', id);
+      if (error) return showToast("Error deleting: " + error.message);
+      showToast("Śloka removed.");
+      loadSlokas();
+    }
+
+    function resetSlokaForm() {
+      document.getElementById('sloka-form').reset();
+    }
+
+    function updatePreview() {
+      previewSlokaObj({
+        display_date: document.getElementById('slk-date').value || 'Scheduled Preview',
+        verse_ref: document.getElementById('slk-ref').value || 'BG 6.35',
+        image_url: document.getElementById('slk-img').value,
+        sanskrit_text: document.getElementById('slk-skt').value || '...',
+        english_translation: document.getElementById('slk-en').value || '...',
+        hindi_translation: document.getElementById('slk-hi').value || '...'
+      });
+    }
+
+    function previewSlokaObj(s) {
+      document.getElementById('prev-date').textContent = s.display_date || 'Scheduled Preview';
+      document.getElementById('prev-ref').textContent = s.verse_ref || '';
+      document.getElementById('prev-skt').textContent = s.sanskrit_text || '';
+      document.getElementById('prev-en').textContent = s.english_translation || '';
+      document.getElementById('prev-hi').textContent = s.hindi_translation || '';
+      const img = document.getElementById('prev-img');
+      if (s.image_url) {
+        img.src = s.image_url;
+        img.classList.remove('hidden');
+      } else {
+        img.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('sloka-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        display_date: document.getElementById('slk-date').value,
+        verse_ref: document.getElementById('slk-ref').value.trim(),
+        image_url: document.getElementById('slk-img').value.trim() || null,
+        sanskrit_text: document.getElementById('slk-skt').value.trim(),
+        english_translation: document.getElementById('slk-en').value.trim(),
+        hindi_translation: document.getElementById('slk-hi').value.trim()
+      };
+
+      const { error } = await supabaseClient
+        .from('spiritual_playlist')
+        .upsert(payload, { onConflict: 'display_date' });
+
+      if (error) return showToast("Error saving śloka: " + error.message);
+      showToast("Śloka saved to Spiritual Lock Screen schedule!");
+      loadSlokas();
+    });
+
+    // =========================================================================
+    // 8. UI HELPERS
+    // =========================================================================
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+      document.getElementById(tabId).classList.remove('hidden');
+      document.querySelector(`.tab-btn[data-tab="${tabId}"]`).classList.add('active');
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // Boot
+    checkSession();
+  </script>
+</body>
+</html>
