@@ -19,6 +19,7 @@
       --text: #0f172a;
       --muted: #64748b;
       --success: #16a34a;
+      --info: #2563eb;
       --danger: #dc2626;
       --warning: #d97706;
       --radius: 12px;
@@ -54,6 +55,10 @@
     .btn-primary:hover { background: var(--navy-700); }
     .btn-gold { background: var(--gold-500); color: #fff; }
     .btn-gold:hover { background: #b88a12; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover { background: #15803d; }
+    .btn-info { background: var(--info); color: #fff; }
+    .btn-info:hover { background: #1d4ed8; }
     .btn-danger { background: var(--danger); color: #fff; }
     .btn-danger:hover { background: #b91c1c; }
     .btn-outline { background: #fff; color: var(--navy-800); border: 1px solid var(--border); }
@@ -71,6 +76,7 @@
       letter-spacing: 0.3px;
     }
     .badge-active { background: #dcfce7; color: #166534; }
+    .badge-unlocked { background: #dbeafe; color: #1e40af; }
     .badge-locked { background: #fee2e2; color: #991b1b; }
     .badge-pending { background: #fef3c7; color: #92400e; }
     .badge-released { background: #e2e8f0; color: #475569; }
@@ -418,9 +424,9 @@
           <span class="kpi-sub">Active & Pending Residents</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Active / Daytime</span>
+          <span class="kpi-label">Active / Unlocked</span>
           <span class="kpi-value" id="kpi-active" style="color:var(--success);">0</span>
-          <span class="kpi-sub">VPN Whitelist Running</span>
+          <span class="kpi-sub">Schedule or Admin Unlocked</span>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Currently Locked</span>
@@ -520,9 +526,13 @@
               </div>
             </div>
 
-            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:22px;">
-              <button class="btn btn-danger btn-sm" onclick="deviceAction('lock')">Force Lock (1 Hour)</button>
-              <button class="btn btn-gold btn-sm" onclick="deviceAction('unlock')">15-Min Emergency Unlock</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:22px;">
+              <button class="btn btn-danger btn-sm" onclick="deviceAction('lock')">Force Lock Now</button>
+              <button class="btn btn-info btn-sm" onclick="deviceAction('unlocked')">Unlock (Unlimited)</button>
+              <button class="btn btn-success btn-sm" onclick="deviceAction('active')">Active (Follow Schedule)</button>
+              <button class="btn btn-gold btn-sm" onclick="deviceTimedUnlock(15)">15m Unlock</button>
+              <button class="btn btn-gold btn-sm" onclick="deviceTimedUnlock(60)">1 hr Unlock</button>
+              <button class="btn btn-gold btn-sm" onclick="deviceTimedUnlock(240)">4 hrs Unlock</button>
               <button class="btn btn-outline btn-sm" onclick="deviceAction('release')">Release Device Owner</button>
               <button class="btn btn-outline btn-sm" style="color:var(--danger);" onclick="deviceAction('delete')">Remove Record</button>
             </div>
@@ -559,7 +569,7 @@
               <input type="time" id="pol-lock-start" class="form-control" required />
             </div>
             <div class="form-group">
-              <label for="pol-lock-end">Night Lock End (Default 05:00 AM)</label>
+              <label for="pol-lock-end">Night Lock End (Default 10:00 AM)</label>
               <input type="time" id="pol-lock-end" class="form-control" required />
             </div>
             <div class="form-group">
@@ -874,7 +884,7 @@
       if (error || !data) return;
       currentPolicy = data;
       document.getElementById('pol-lock-start').value = (data.lock_start || '22:00:00').slice(0, 5);
-      document.getElementById('pol-lock-end').value = (data.lock_end || '05:00:00').slice(0, 5);
+      document.getElementById('pol-lock-end').value = (data.lock_end || '10:00:00').slice(0, 5);
       document.getElementById('pol-sadhana-enabled').checked = !!data.sadhana_lock_enabled;
       document.getElementById('pol-sadhana-start').value = (data.sadhana_start || '05:00:00').slice(0, 5);
       document.getElementById('pol-sadhana-end').value = (data.sadhana_end || '07:30:00').slice(0, 5);
@@ -901,7 +911,7 @@
     // =========================================================================
     function updateKPIs() {
       document.getElementById('kpi-total').textContent = devicesCache.length;
-      document.getElementById('kpi-active').textContent = devicesCache.filter(d => d.status === 'active').length;
+      document.getElementById('kpi-active').textContent = devicesCache.filter(d => d.status === 'active' || d.status === 'unlocked').length;
       document.getElementById('kpi-locked').textContent = devicesCache.filter(d => d.status === 'locked').length;
       document.getElementById('kpi-alerts').textContent = auditCache.length;
     }
@@ -930,7 +940,10 @@
           <td>${d.last_seen ? new Date(d.last_seen).toLocaleString() : 'Never'}</td>
           <td style="display:flex; gap:6px; flex-wrap:wrap;">
             <button class="btn btn-danger btn-sm" onclick="quickDeviceStatus('${d.id}', 'lock')">Lock</button>
-            <button class="btn btn-gold btn-sm" onclick="quickDeviceStatus('${d.id}', 'unlock')">15m Unlock</button>
+            <button class="btn btn-info btn-sm" onclick="quickDeviceStatus('${d.id}', 'unlocked')">Unlock</button>
+            <button class="btn btn-success btn-sm" onclick="quickDeviceStatus('${d.id}', 'active')">Active</button>
+            <button class="btn btn-gold btn-sm" onclick="quickTimedUnlock('${d.id}', 15)">15m</button>
+            <button class="btn btn-gold btn-sm" onclick="quickTimedUnlock('${d.id}', 60)">1h</button>
             <button class="btn btn-outline btn-sm" onclick="openDeviceDetail('${d.id}')">View</button>
           </td>
         </tr>
@@ -1022,21 +1035,40 @@
     // 5. DEVICE ACTIONS & ENROLLMENT
     // =========================================================================
     async function quickDeviceStatus(id, action) {
-      const now = new Date();
       let payload = {};
       if (action === 'lock') {
-        payload = { status: 'locked', force_lock_until: new Date(now.getTime() + 60 * 60 * 1000).toISOString() };
-      } else if (action === 'unlock') {
-        payload = { status: 'active', temp_unlock_until: new Date(now.getTime() + 15 * 60 * 1000).toISOString() };
+        payload = { status: 'locked', force_lock_until: null, temp_unlock_until: null };
+      } else if (action === 'unlocked') {
+        payload = { status: 'unlocked', force_lock_until: null, temp_unlock_until: null };
+      } else if (action === 'active') {
+        payload = { status: 'active', force_lock_until: null, temp_unlock_until: null };
       } else if (action === 'release') {
-        payload = { status: 'released' };
+        payload = { status: 'released', force_lock_until: null, temp_unlock_until: null };
       }
       const { error } = await supabaseClient.from('devices').update(payload).eq('id', id);
       if (error) return showToast("Action failed: " + error.message);
-      showToast(`Device updated (${action}).`);
+      showToast(`Device status set to ${payload.status.toUpperCase()}.`);
       await loadDevices();
       updateKPIs();
       if (selectedDeviceId === id) loadResidentDetail(id);
+    }
+
+    async function quickTimedUnlock(id, minutes) {
+      const until = new Date(Date.now() + minutes * 60 * 1000).toISOString();
+      const { error } = await supabaseClient
+        .from('devices')
+        .update({ status: 'active', force_lock_until: null, temp_unlock_until: until })
+        .eq('id', id);
+      if (error) return showToast("Timed unlock failed: " + error.message);
+      showToast(`Unlocked for ${minutes} minutes.`);
+      await loadDevices();
+      updateKPIs();
+      if (selectedDeviceId === id) loadResidentDetail(id);
+    }
+
+    async function deviceTimedUnlock(minutes) {
+      if (!selectedDeviceId) return;
+      await quickTimedUnlock(selectedDeviceId, minutes);
     }
 
     async function deviceAction(action) {
@@ -1057,11 +1089,10 @@
     }
 
     async function lockAllDevices() {
-      if (!confirm("Force lock ALL enrolled ashram phones immediately for 1 hour?")) return;
-      const until = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      if (!confirm("Force lock ALL enrolled ashram phones immediately?")) return;
       const { error } = await supabaseClient
         .from('devices')
-        .update({ status: 'locked', force_lock_until: until })
+        .update({ status: 'locked', force_lock_until: null, temp_unlock_until: null })
         .neq('status', 'released');
       if (error) return showToast("Failed to lock all: " + error.message);
       showToast("All active phones locked!");
