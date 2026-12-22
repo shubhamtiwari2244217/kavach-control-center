@@ -80,6 +80,11 @@
     .badge-locked { background: #fee2e2; color: #991b1b; }
     .badge-pending { background: #fef3c7; color: #92400e; }
     .badge-released { background: #e2e8f0; color: #475569; }
+    .badge-alert-critical { background: #fee2e2; color: #991b1b; }
+    .badge-alert-warning  { background: #ffedd5; color: #9a3412; }
+    .badge-alert-caution  { background: #f3e8ff; color: #6b21a8; }
+    .badge-alert-success  { background: #dcfce7; color: #166534; }
+    .badge-alert-info     { background: #dbeafe; color: #1e40af; }
 
     /* Toast */
     #toast {
@@ -760,6 +765,7 @@
     const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_LHwLrmBjVXdF-WUvNr7WGg_XtH-cvq_";
 
     let supabaseClient = null;
+    let realtimeChannel = null;
     let devicesCache = [];
     let slokasCache = [];
     let auditCache = [];
@@ -831,6 +837,10 @@
     });
 
     async function signOut() {
+      if (realtimeChannel && supabaseClient) {
+        await supabaseClient.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+      }
       if (supabaseClient) await supabaseClient.auth.signOut();
       document.getElementById('dashboard-app').classList.add('hidden');
       document.getElementById('login-screen').classList.remove('hidden');
@@ -840,7 +850,25 @@
     function showDashboard() {
       document.getElementById('login-screen').classList.add('hidden');
       document.getElementById('dashboard-app').classList.remove('hidden');
+      subscribeRealtime();
       refreshAllData();
+    }
+
+    function subscribeRealtime() {
+      if (!supabaseClient || realtimeChannel) return;
+      realtimeChannel = supabaseClient
+        .channel('kavach-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'devices' }, async () => {
+          await loadDevices();
+          updateKPIs();
+          if (selectedDeviceId) loadResidentDetail(selectedDeviceId);
+        })
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'audit_logs' }, async () => {
+          await loadAuditLogs();
+          updateKPIs();
+          if (selectedDeviceId) loadResidentDetail(selectedDeviceId);
+        })
+        .subscribe();
     }
 
     // =========================================================================
@@ -848,9 +876,14 @@
     // =========================================================================
     async function refreshAllData() {
       if (!supabaseClient) return;
-      await Promise.all([loadDevices(), loadAuditLogs(), loadPolicy(), loadSlokas()]);
-      updateKPIs();
-      showToast("Dashboard synced with Supabase.");
+      try {
+        await Promise.all([loadDevices(), loadAuditLogs(), loadPolicy(), loadSlokas()]);
+        updateKPIs();
+        if (selectedDeviceId) await loadResidentDetail(selectedDeviceId);
+        showToast("Dashboard synced with Supabase.");
+      } catch (err) {
+        showToast("Sync error: " + (err?.message || err));
+      }
     }
 
     async function loadDevices() {
@@ -950,6 +983,15 @@
       `).join('');
     }
 
+    function getAlertBadgeClass(eventType) {
+      const t = String(eventType || '').toUpperCase();
+      if (t === 'ADMIN_PIN_UNLOCK') return 'badge-alert-success';
+      if (t === 'BLOCKED_APP_OPENED') return 'badge-alert-warning';
+      if (t === 'SETTINGS_OPENED') return 'badge-alert-caution';
+      if (t === 'WRONG_ADMIN_PIN' || t === 'VPN_DISABLED') return 'badge-alert-critical';
+      return 'badge-alert-info';
+    }
+
     function renderAlertsTable() {
       const tbody = document.getElementById('alerts-tbody');
       if (auditCache.length === 0) {
@@ -958,11 +1000,12 @@
       }
       tbody.innerHTML = auditCache.map(a => {
         const dev = devicesCache.find(d => d.id === a.device_id);
+        const badgeCls = getAlertBadgeClass(a.event_type);
         return `
           <tr>
             <td>${new Date(a.created_at).toLocaleString()}</td>
             <td>${dev ? escapeHtml(dev.resident_name) : 'Unknown'}</td>
-            <td><span class="badge badge-locked">${escapeHtml(a.event_type)}</span></td>
+            <td><span class="badge ${badgeCls}">${escapeHtml(a.event_type)}</span></td>
             <td>${escapeHtml(a.details || '—')}</td>
           </tr>
         `;
@@ -1003,7 +1046,7 @@
       document.getElementById('det-status').textContent = (dev.status || 'pending').toUpperCase();
       document.getElementById('det-battery').textContent = `Battery: ${dev.battery_level ?? 100}%`;
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = new Date().toLocaleDateString('en-CA');
       const { data: usage } = await supabaseClient
         .from('device_usage_daily')
         .select('*')
@@ -1027,7 +1070,13 @@
 
       const devLogs = auditCache.filter(a => a.device_id === id);
       document.getElementById('det-audit-logs').innerHTML = devLogs.length
-        ? devLogs.map(l => `<div style="padding:6px 0; border-bottom:1px solid var(--border);"><strong>${escapeHtml(l.event_type)}</strong> — ${escapeHtml(l.details || '')}<div style="font-size:11px; color:var(--muted);">${new Date(l.created_at).toLocaleString()}</div></div>`).join('')
+        ? devLogs.map(l => `
+            <div style="padding:6px 0; border-bottom:1px solid var(--border);">
+              <span class="badge ${getAlertBadgeClass(l.event_type)}">${escapeHtml(l.event_type)}</span>
+              <span style="margin-left:6px;">${escapeHtml(l.details || '')}</span>
+              <div style="font-size:11px; color:var(--muted); margin-top:3px;">${new Date(l.created_at).toLocaleString()}</div>
+            </div>
+          `).join('')
         : 'No tamper events logged for this device.';
     }
 
