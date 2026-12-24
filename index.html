@@ -408,7 +408,7 @@
         </svg>
         <div>
           <h2>Kavach Control Center</h2>
-          <span>Brahmachari Kavach — 100% Admin Controlled</span>
+          <span>Brahmachari Kavach — Live Admin Control</span>
         </div>
       </div>
 
@@ -483,7 +483,7 @@
         <div class="card">
           <div class="card-header">
             <h3>Recent Tamper, Search & Safety Alerts</h3>
-            <select id="alerts-filter" class="form-control" style="max-width:220px;" onchange="renderAlertsTable()">
+            <select id="alerts-filter" class="form-control" style="max-width:250px;" onchange="renderAlertsTable()">
               <option value="all">All Events</option>
               <option value="search">Browser / Google / YouTube Searches</option>
               <option value="tamper">Tamper & PIN Alerts</option>
@@ -512,7 +512,7 @@
         <div class="card">
           <div class="card-header">
             <h3>Select Resident Device</h3>
-            <select id="detail-device-select" class="form-control" style="max-width:300px;" onchange="loadResidentDetail(this.value)">
+            <select id="detail-device-select" class="form-control" style="max-width:300px;" onchange="loadResidentDetail(this.value, true)">
               <option value="">-- Choose a resident --</option>
             </select>
           </div>
@@ -551,15 +551,15 @@
             <div class="card" style="margin-bottom:20px; border-color:var(--gold-500);">
               <div class="card-header">
                 <div>
-                  <h3>Resident Home Screen & Internet Policy</h3>
-                  <span style="font-size:12px; color:var(--muted);">Synced from phone's <code>installed_apps</code>; overrides global defaults when saved.</span>
+                  <h3>Resident Home Screen & Internet Policy <span id="det-apps-count" style="font-size:12px; color:var(--muted); font-weight:500;"></span></h3>
+                  <span style="font-size:12px; color:var(--muted);">Fetched from <code>device_installed_apps</code>; pushes automatically to Kavach Home & VPN.</span>
                 </div>
                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                   <input type="text" id="det-app-search" class="form-control" style="width:210px; padding:6px 10px; font-size:12.5px;" placeholder="Filter resident apps..." oninput="renderResidentAppMatrix()" />
-                  <button type="button" class="btn btn-primary btn-sm" onclick="saveResidentAppPolicy()">Save & Push to Phone</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="save-resident-apps-btn" onclick="saveResidentAppPolicy()">Save & Push to Phone</button>
                 </div>
               </div>
-              <div class="table-wrap">
+              <div class="table-wrap" style="max-height:420px; overflow-y:auto;">
                 <table>
                   <thead>
                     <tr>
@@ -801,6 +801,7 @@
     let auditCache = [];
     let currentPolicy = null;
     let selectedDeviceId = null;
+    let installedAppsForSelected = [];
     let draftResidentHomeSet = new Set();
     let draftResidentNetSet = new Set();
 
@@ -888,6 +889,13 @@
           await loadDevices();
           updateKPIs();
           if (selectedDeviceId) loadResidentDetail(selectedDeviceId, false);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'device_installed_apps' }, async (payload) => {
+          const changedDevId = payload.new?.device_id || payload.old?.device_id;
+          if (selectedDeviceId && changedDevId === selectedDeviceId) {
+            await fetchInstalledAppsForDevice(selectedDeviceId);
+            renderResidentAppMatrix();
+          }
         })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'audit_logs' }, async () => {
           await loadAuditLogs();
@@ -1014,7 +1022,7 @@
 
     function getAlertBadgeClass(eventType) {
       const t = String(eventType || '').toUpperCase();
-      if (t === 'ADMIN_PIN_UNLOCK') return 'badge-alert-success';
+      if (t === 'ADMIN_PIN_UNLOCK' || t === 'PIN_UNLOCK') return 'badge-alert-success';
       if (t === 'BLOCKED_APP_OPENED') return 'badge-alert-warning';
       if (t === 'SETTINGS_OPENED') return 'badge-alert-caution';
       if (t === 'WRONG_ADMIN_PIN' || t === 'VPN_DISABLED') return 'badge-alert-critical';
@@ -1062,6 +1070,24 @@
       loadResidentDetail(id, true);
     }
 
+    async function fetchInstalledAppsForDevice(id) {
+      const { data, error } = await supabaseClient
+        .from('device_installed_apps')
+        .select('package_name, app_label, is_launchable, is_system_app')
+        .eq('device_id', id);
+      if (error) {
+        console.warn('Error fetching device_installed_apps:', error.message);
+        installedAppsForSelected = [];
+        return;
+      }
+      installedAppsForSelected = (data || []).map(row => ({
+        pkg: row.package_name,
+        label: row.app_label || row.package_name,
+        isLaunchable: row.is_launchable !== false,
+        isSystem: !!row.is_system_app
+      }));
+    }
+
     async function loadResidentDetail(id, resetDrafts = true) {
       selectedDeviceId = id;
       const content = document.getElementById('detail-content');
@@ -1083,21 +1109,29 @@
       document.getElementById('det-battery').textContent = `Battery: ${dev.battery_level ?? 100}%`;
 
       if (resetDrafts) {
-        const baseHome = Array.isArray(dev.allowed_apps) ? dev.allowed_apps : (currentPolicy?.allowed_apps || []);
-        const baseNet = Array.isArray(dev.internet_allowed_apps) ? dev.internet_allowed_apps : (currentPolicy?.internet_allowed_apps || []);
-        draftResidentHomeSet = new Set(baseHome);
-        draftResidentNetSet = new Set(baseNet);
+        const devHome = Array.isArray(dev.allowed_apps) && dev.allowed_apps.length > 0
+          ? dev.allowed_apps
+          : (currentPolicy?.allowed_apps || []);
+        const devNet = Array.isArray(dev.internet_allowed_apps) && dev.internet_allowed_apps.length > 0
+          ? dev.internet_allowed_apps
+          : (currentPolicy?.internet_allowed_apps || []);
+        draftResidentHomeSet = new Set(devHome);
+        draftResidentNetSet = new Set(devNet);
         document.getElementById('det-app-search').value = '';
       }
-      renderResidentAppMatrix();
 
       const today = new Date().toLocaleDateString('en-CA');
-      const { data: usage } = await supabaseClient
-        .from('device_usage_daily')
-        .select('*')
-        .eq('device_id', id)
-        .eq('usage_date', today)
-        .maybeSingle();
+      const [{ data: usage }] = await Promise.all([
+        supabaseClient
+          .from('device_usage_daily')
+          .select('*')
+          .eq('device_id', id)
+          .eq('usage_date', today)
+          .maybeSingle(),
+        fetchInstalledAppsForDevice(id)
+      ]);
+
+      renderResidentAppMatrix();
 
       if (usage) {
         document.getElementById('det-screen').textContent = `${usage.total_screen_minutes || 0}m`;
@@ -1126,20 +1160,18 @@
     }
 
     function renderResidentAppMatrix() {
-      const dev = devicesCache.find(d => d.id === selectedDeviceId);
       const tbody = document.getElementById('det-apps-tbody');
-      if (!dev) return;
+      const countEl = document.getElementById('det-apps-count');
+      if (!selectedDeviceId) return;
 
-      const installed = Array.isArray(dev.installed_apps) ? dev.installed_apps : [];
       const q = (document.getElementById('det-app-search')?.value || '').trim().toLowerCase();
-
       const labelMap = { ...KNOWN_APPS };
-      installed.forEach(item => {
+      installedAppsForSelected.forEach(item => {
         if (item?.pkg) labelMap[item.pkg] = item.label || item.pkg;
       });
 
       const allPkgs = Array.from(new Set([
-        ...installed.map(i => i.pkg).filter(Boolean),
+        ...installedAppsForSelected.map(i => i.pkg).filter(Boolean),
         ...draftResidentHomeSet,
         ...draftResidentNetSet
       ])).filter(pkg => {
@@ -1147,8 +1179,12 @@
         return (labelMap[pkg] || pkg).toLowerCase().includes(q) || pkg.toLowerCase().includes(q);
       }).sort((a, b) => (labelMap[a] || a).localeCompare(labelMap[b] || b));
 
+      if (countEl) {
+        countEl.textContent = `(${installedAppsForSelected.length} synced • ${draftResidentHomeSet.size} Home • ${draftResidentNetSet.size} Net)`;
+      }
+
       if (allPkgs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:var(--muted);">No installed apps synced yet from this phone.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:var(--muted);">No installed apps synced yet from this phone. Open Kavach on the phone once to sync its app list.</td></tr>`;
         return;
       }
 
@@ -1159,30 +1195,47 @@
             <div style="font-size:11.5px; color:var(--muted);">${escapeHtml(pkg)}</div>
           </td>
           <td style="text-align:center;">
-            <input type="checkbox" onchange="toggleResidentApp('home', '${escapeHtml(pkg)}', this.checked)" ${draftResidentHomeSet.has(pkg) ? 'checked' : ''} />
+            <input type="checkbox" data-kind="home" data-pkg="${escapeHtml(pkg)}" ${draftResidentHomeSet.has(pkg) ? 'checked' : ''} />
           </td>
           <td style="text-align:center;">
-            <input type="checkbox" onchange="toggleResidentApp('net', '${escapeHtml(pkg)}', this.checked)" ${draftResidentNetSet.has(pkg) ? 'checked' : ''} />
+            <input type="checkbox" data-kind="net" data-pkg="${escapeHtml(pkg)}" ${draftResidentNetSet.has(pkg) ? 'checked' : ''} />
           </td>
         </tr>
       `).join('');
     }
 
-    function toggleResidentApp(kind, pkg, checked) {
-      const target = kind === 'home' ? draftResidentHomeSet : draftResidentNetSet;
-      if (checked) target.add(pkg);
-      else target.delete(pkg);
-    }
+    document.getElementById('det-apps-tbody').addEventListener('change', (e) => {
+      const target = e.target;
+      if (!target || target.type !== 'checkbox') return;
+      const pkg = target.dataset.pkg;
+      const kind = target.dataset.kind;
+      if (!pkg || !kind) return;
+      const set = kind === 'home' ? draftResidentHomeSet : draftResidentNetSet;
+      if (target.checked) set.add(pkg);
+      else set.delete(pkg);
+      const countEl = document.getElementById('det-apps-count');
+      if (countEl) {
+        countEl.textContent = `(${installedAppsForSelected.length} synced • ${draftResidentHomeSet.size} Home • ${draftResidentNetSet.size} Net)`;
+      }
+    });
 
     async function saveResidentAppPolicy() {
       if (!selectedDeviceId) return;
+      const btn = document.getElementById('save-resident-apps-btn');
+      btn.disabled = true;
+      btn.textContent = 'Pushing...';
+
       const payload = {
         allowed_apps: Array.from(draftResidentHomeSet),
         internet_allowed_apps: Array.from(draftResidentNetSet)
       };
+
       const { error } = await supabaseClient.from('devices').update(payload).eq('id', selectedDeviceId);
+      btn.disabled = false;
+      btn.textContent = 'Save & Push to Phone';
+
       if (error) return showToast("Failed to save app policy: " + error.message);
-      showToast("Resident Home Screen & Internet policy pushed!");
+      showToast("Resident Home Screen & Internet policy pushed live!");
       await loadDevices();
       loadResidentDetail(selectedDeviceId, false);
     }
@@ -1228,7 +1281,7 @@
         showToast("Device removed.");
         selectedDeviceId = null;
         document.getElementById('detail-device-select').value = '';
-        loadResidentDetail('');
+        loadResidentDetail('', true);
         await loadDevices();
         updateKPIs();
         return;
