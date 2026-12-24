@@ -159,6 +159,7 @@
       outline: none;
       transition: border 0.15s;
       font-family: inherit;
+      background: #fff;
     }
     .form-control:focus { border-color: var(--navy-800); box-shadow: 0 0 0 3px rgba(19,35,66,0.08); }
     textarea.form-control { resize: vertical; min-height: 70px; }
@@ -371,7 +372,6 @@
   <section id="login-screen">
     <div class="login-card">
       <div class="brand-logo-wrap">
-        <!-- Custom SVG Shield + Gaudiya Vaishnava Tilak -->
         <svg width="58" height="58" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M32 4L8 14V30C8 45.5 18.2 58.6 32 62C45.8 58.6 56 45.5 56 30V14L32 4Z" fill="#0b162c" stroke="#d4a017" stroke-width="3"/>
           <path d="M25 18V36C25 39.5 28 42 32 42C36 42 39 39.5 39 36V18" stroke="#eab308" stroke-width="3.2" stroke-linecap="round"/>
@@ -482,7 +482,12 @@
 
         <div class="card">
           <div class="card-header">
-            <h3>Recent Tamper & Safety Alerts</h3>
+            <h3>Recent Tamper, Search & Safety Alerts</h3>
+            <select id="alerts-filter" class="form-control" style="max-width:220px;" onchange="renderAlertsTable()">
+              <option value="all">All Events</option>
+              <option value="search">Browser / Google / YouTube Searches</option>
+              <option value="tamper">Tamper & PIN Alerts</option>
+            </select>
           </div>
           <div class="table-wrap">
             <table>
@@ -542,13 +547,41 @@
               <button class="btn btn-outline btn-sm" style="color:var(--danger);" onclick="deviceAction('delete')">Remove Record</button>
             </div>
 
+            <!-- Per-Resident Home Apps & Internet Policy -->
+            <div class="card" style="margin-bottom:20px; border-color:var(--gold-500);">
+              <div class="card-header">
+                <div>
+                  <h3>Resident Home Screen & Internet Policy</h3>
+                  <span style="font-size:12px; color:var(--muted);">Synced from phone's <code>installed_apps</code>; overrides global defaults when saved.</span>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <input type="text" id="det-app-search" class="form-control" style="width:210px; padding:6px 10px; font-size:12.5px;" placeholder="Filter resident apps..." oninput="renderResidentAppMatrix()" />
+                  <button type="button" class="btn btn-primary btn-sm" onclick="saveResidentAppPolicy()">Save & Push to Phone</button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>App Name / Package ID</th>
+                      <th style="text-align:center;">Home Screen</th>
+                      <th style="text-align:center;">Internet (VPN)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="det-apps-tbody">
+                    <tr><td colspan="3" style="text-align:center; color:var(--muted);">No installed apps synced yet.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
             <div class="two-col">
               <div class="card" style="margin-bottom:0;">
                 <h4 style="margin-bottom:12px;">App Usage Breakdown (Today)</h4>
                 <div id="det-app-usage" style="font-size:13.5px; color:var(--muted);">No usage synced yet today.</div>
               </div>
               <div class="card" style="margin-bottom:0;">
-                <h4 style="margin-bottom:12px;">Device Audit Logs</h4>
+                <h4 style="margin-bottom:12px;">Device Audit & Search Logs</h4>
                 <div id="det-audit-logs" style="font-size:13px; color:var(--muted);">No events logged for this device.</div>
               </div>
             </div>
@@ -758,9 +791,6 @@
   </div>
 
   <script>
-    // =========================================================================
-    // 1. SUPABASE CONFIGURATION — PASTE YOUR ANON / PUBLISHABLE KEY BELOW
-    // =========================================================================
     const DEFAULT_SUPABASE_URL = "https://loacdmtbfagqlnfpfmke.supabase.co";
     const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_LHwLrmBjVXdF-WUvNr7WGg_XtH-cvq_";
 
@@ -771,6 +801,8 @@
     let auditCache = [];
     let currentPolicy = null;
     let selectedDeviceId = null;
+    let draftResidentHomeSet = new Set();
+    let draftResidentNetSet = new Set();
 
     const KNOWN_APPS = {
       'com.google.android.apps.nbu.paisa.user': 'Google Pay (UPI)',
@@ -789,13 +821,9 @@
       'com.brahmacharikavach.control': 'Brahmachari Kavach (Required)'
     };
 
-    // =========================================================================
-    // 2. INITIALIZATION & AUTHENTICATION
-    // =========================================================================
     function initSupabase() {
       const url = DEFAULT_SUPABASE_URL.trim();
       const key = DEFAULT_SUPABASE_ANON_KEY.trim();
-
       if (!url || !key || key === "PASTE_YOUR_SUPABASE_ANON_KEY_HERE") {
         supabaseClient = null;
         return false;
@@ -807,15 +835,13 @@
     async function checkSession() {
       if (!initSupabase()) return;
       const { data: { session } } = await supabaseClient.auth.getSession();
-      if (session) {
-        showDashboard();
-      }
+      if (session) showDashboard();
     }
 
     document.getElementById('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!supabaseClient && !initSupabase()) {
-        return showToast("Supabase Anon Key is not configured in index.html.");
+        return showToast("Supabase Anon Key is not configured.");
       }
       const btn = document.getElementById('login-btn');
       btn.disabled = true;
@@ -861,25 +887,22 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'devices' }, async () => {
           await loadDevices();
           updateKPIs();
-          if (selectedDeviceId) loadResidentDetail(selectedDeviceId);
+          if (selectedDeviceId) loadResidentDetail(selectedDeviceId, false);
         })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'audit_logs' }, async () => {
           await loadAuditLogs();
           updateKPIs();
-          if (selectedDeviceId) loadResidentDetail(selectedDeviceId);
+          if (selectedDeviceId) loadResidentDetail(selectedDeviceId, false);
         })
         .subscribe();
     }
 
-    // =========================================================================
-    // 3. DATA LOADING
-    // =========================================================================
     async function refreshAllData() {
       if (!supabaseClient) return;
       try {
         await Promise.all([loadDevices(), loadAuditLogs(), loadPolicy(), loadSlokas()]);
         updateKPIs();
-        if (selectedDeviceId) await loadResidentDetail(selectedDeviceId);
+        if (selectedDeviceId) await loadResidentDetail(selectedDeviceId, false);
         showToast("Dashboard synced with Supabase.");
       } catch (err) {
         showToast("Sync error: " + (err?.message || err));
@@ -902,7 +925,7 @@
         .from('audit_logs')
         .select('*')
         .order('created_at', { ascending: false })
-        .limit(30);
+        .limit(80);
       if (error) return;
       auditCache = data || [];
       renderAlertsTable();
@@ -915,7 +938,11 @@
         .eq('id', 'global')
         .single();
       if (error || !data) return;
-      currentPolicy = data;
+      currentPolicy = {
+        ...data,
+        allowed_apps: Array.isArray(data.allowed_apps) ? [...data.allowed_apps] : [],
+        internet_allowed_apps: Array.isArray(data.internet_allowed_apps) ? [...data.internet_allowed_apps] : []
+      };
       document.getElementById('pol-lock-start').value = (data.lock_start || '22:00:00').slice(0, 5);
       document.getElementById('pol-lock-end').value = (data.lock_end || '10:00:00').slice(0, 5);
       document.getElementById('pol-sadhana-enabled').checked = !!data.sadhana_lock_enabled;
@@ -939,9 +966,6 @@
       }
     }
 
-    // =========================================================================
-    // 4. RENDERING & INTERACTIONS
-    // =========================================================================
     function updateKPIs() {
       document.getElementById('kpi-total').textContent = devicesCache.length;
       document.getElementById('kpi-active').textContent = devicesCache.filter(d => d.status === 'active' || d.status === 'unlocked').length;
@@ -983,6 +1007,11 @@
       `).join('');
     }
 
+    function isSearchEvent(eventType) {
+      const t = String(eventType || '').toUpperCase();
+      return t.includes('SEARCH') || t.includes('URL') || t.includes('YOUTUBE') || t.includes('BROWSER') || t.includes('GOOGLE');
+    }
+
     function getAlertBadgeClass(eventType) {
       const t = String(eventType || '').toUpperCase();
       if (t === 'ADMIN_PIN_UNLOCK') return 'badge-alert-success';
@@ -993,12 +1022,19 @@
     }
 
     function renderAlertsTable() {
+      const filter = document.getElementById('alerts-filter')?.value || 'all';
+      const rows = auditCache.filter(a => {
+        if (filter === 'search') return isSearchEvent(a.event_type);
+        if (filter === 'tamper') return !isSearchEvent(a.event_type);
+        return true;
+      });
+
       const tbody = document.getElementById('alerts-tbody');
-      if (auditCache.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--muted);">No tamper or safety alerts recorded.</td></tr>`;
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--muted);">No matching events recorded.</td></tr>`;
         return;
       }
-      tbody.innerHTML = auditCache.map(a => {
+      tbody.innerHTML = rows.map(a => {
         const dev = devicesCache.find(d => d.id === a.device_id);
         const badgeCls = getAlertBadgeClass(a.event_type);
         return `
@@ -1023,10 +1059,10 @@
     function openDeviceDetail(id) {
       switchTab('tab-detail');
       document.getElementById('detail-device-select').value = id;
-      loadResidentDetail(id);
+      loadResidentDetail(id, true);
     }
 
-    async function loadResidentDetail(id) {
+    async function loadResidentDetail(id, resetDrafts = true) {
       selectedDeviceId = id;
       const content = document.getElementById('detail-content');
       const empty = document.getElementById('detail-empty');
@@ -1045,6 +1081,15 @@
       document.getElementById('det-room').textContent = `Room ${dev.room_no || '—'}`;
       document.getElementById('det-status').textContent = (dev.status || 'pending').toUpperCase();
       document.getElementById('det-battery').textContent = `Battery: ${dev.battery_level ?? 100}%`;
+
+      if (resetDrafts) {
+        const baseHome = Array.isArray(dev.allowed_apps) ? dev.allowed_apps : (currentPolicy?.allowed_apps || []);
+        const baseNet = Array.isArray(dev.internet_allowed_apps) ? dev.internet_allowed_apps : (currentPolicy?.internet_allowed_apps || []);
+        draftResidentHomeSet = new Set(baseHome);
+        draftResidentNetSet = new Set(baseNet);
+        document.getElementById('det-app-search').value = '';
+      }
+      renderResidentAppMatrix();
 
       const today = new Date().toLocaleDateString('en-CA');
       const { data: usage } = await supabaseClient
@@ -1077,29 +1122,83 @@
               <div style="font-size:11px; color:var(--muted); margin-top:3px;">${new Date(l.created_at).toLocaleString()}</div>
             </div>
           `).join('')
-        : 'No tamper events logged for this device.';
+        : 'No tamper or search events logged for this device.';
     }
 
-    // =========================================================================
-    // 5. DEVICE ACTIONS & ENROLLMENT
-    // =========================================================================
+    function renderResidentAppMatrix() {
+      const dev = devicesCache.find(d => d.id === selectedDeviceId);
+      const tbody = document.getElementById('det-apps-tbody');
+      if (!dev) return;
+
+      const installed = Array.isArray(dev.installed_apps) ? dev.installed_apps : [];
+      const q = (document.getElementById('det-app-search')?.value || '').trim().toLowerCase();
+
+      const labelMap = { ...KNOWN_APPS };
+      installed.forEach(item => {
+        if (item?.pkg) labelMap[item.pkg] = item.label || item.pkg;
+      });
+
+      const allPkgs = Array.from(new Set([
+        ...installed.map(i => i.pkg).filter(Boolean),
+        ...draftResidentHomeSet,
+        ...draftResidentNetSet
+      ])).filter(pkg => {
+        if (!q) return true;
+        return (labelMap[pkg] || pkg).toLowerCase().includes(q) || pkg.toLowerCase().includes(q);
+      }).sort((a, b) => (labelMap[a] || a).localeCompare(labelMap[b] || b));
+
+      if (allPkgs.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:var(--muted);">No installed apps synced yet from this phone.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = allPkgs.map(pkg => `
+        <tr>
+          <td>
+            <strong>${escapeHtml(labelMap[pkg] || pkg)}</strong>
+            <div style="font-size:11.5px; color:var(--muted);">${escapeHtml(pkg)}</div>
+          </td>
+          <td style="text-align:center;">
+            <input type="checkbox" onchange="toggleResidentApp('home', '${escapeHtml(pkg)}', this.checked)" ${draftResidentHomeSet.has(pkg) ? 'checked' : ''} />
+          </td>
+          <td style="text-align:center;">
+            <input type="checkbox" onchange="toggleResidentApp('net', '${escapeHtml(pkg)}', this.checked)" ${draftResidentNetSet.has(pkg) ? 'checked' : ''} />
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function toggleResidentApp(kind, pkg, checked) {
+      const target = kind === 'home' ? draftResidentHomeSet : draftResidentNetSet;
+      if (checked) target.add(pkg);
+      else target.delete(pkg);
+    }
+
+    async function saveResidentAppPolicy() {
+      if (!selectedDeviceId) return;
+      const payload = {
+        allowed_apps: Array.from(draftResidentHomeSet),
+        internet_allowed_apps: Array.from(draftResidentNetSet)
+      };
+      const { error } = await supabaseClient.from('devices').update(payload).eq('id', selectedDeviceId);
+      if (error) return showToast("Failed to save app policy: " + error.message);
+      showToast("Resident Home Screen & Internet policy pushed!");
+      await loadDevices();
+      loadResidentDetail(selectedDeviceId, false);
+    }
+
     async function quickDeviceStatus(id, action) {
       let payload = {};
-      if (action === 'lock') {
-        payload = { status: 'locked', force_lock_until: null, temp_unlock_until: null };
-      } else if (action === 'unlocked') {
-        payload = { status: 'unlocked', force_lock_until: null, temp_unlock_until: null };
-      } else if (action === 'active') {
-        payload = { status: 'active', force_lock_until: null, temp_unlock_until: null };
-      } else if (action === 'release') {
-        payload = { status: 'released', force_lock_until: null, temp_unlock_until: null };
-      }
+      if (action === 'lock') payload = { status: 'locked', force_lock_until: null, temp_unlock_until: null };
+      else if (action === 'unlocked') payload = { status: 'unlocked', force_lock_until: null, temp_unlock_until: null };
+      else if (action === 'active') payload = { status: 'active', force_lock_until: null, temp_unlock_until: null };
+      else if (action === 'release') payload = { status: 'released', force_lock_until: null, temp_unlock_until: null };
       const { error } = await supabaseClient.from('devices').update(payload).eq('id', id);
       if (error) return showToast("Action failed: " + error.message);
       showToast(`Device status set to ${payload.status.toUpperCase()}.`);
       await loadDevices();
       updateKPIs();
-      if (selectedDeviceId === id) loadResidentDetail(id);
+      if (selectedDeviceId === id) loadResidentDetail(id, false);
     }
 
     async function quickTimedUnlock(id, minutes) {
@@ -1112,7 +1211,7 @@
       showToast(`Unlocked for ${minutes} minutes.`);
       await loadDevices();
       updateKPIs();
-      if (selectedDeviceId === id) loadResidentDetail(id);
+      if (selectedDeviceId === id) loadResidentDetail(id, false);
     }
 
     async function deviceTimedUnlock(minutes) {
@@ -1181,9 +1280,6 @@
       updateKPIs();
     });
 
-    // =========================================================================
-    // 6. MASTER POLICY & APP WHITELIST
-    // =========================================================================
     function renderPolicyAppsTable() {
       if (!currentPolicy) return;
       const allowed = new Set(currentPolicy.allowed_apps || []);
@@ -1207,6 +1303,7 @@
     }
 
     function addCustomPackage() {
+      if (!currentPolicy) return;
       const input = document.getElementById('new-pkg-input');
       const pkg = input.value.trim();
       if (!pkg) return;
@@ -1239,9 +1336,6 @@
       loadPolicy();
     });
 
-    // =========================================================================
-    // 7. SPIRITUAL LOCK SCREEN MANAGER
-    // =========================================================================
     function renderSlokaTable() {
       const tbody = document.getElementById('sloka-tbody');
       if (slokasCache.length === 0) {
@@ -1332,9 +1426,6 @@
       loadSlokas();
     });
 
-    // =========================================================================
-    // 8. UI HELPERS
-    // =========================================================================
     function switchTab(tabId) {
       document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
       document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
@@ -1356,7 +1447,6 @@
       }[m]));
     }
 
-    // Boot
     checkSession();
   </script>
 </body>
