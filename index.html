@@ -645,8 +645,8 @@
           <div style="margin-top:24px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:10px;">
               <h4>App & Internet Whitelist Matrix</h4>
-              <div style="display:flex; gap:8px;">
-                <input type="text" id="new-pkg-input" class="form-control" style="width:240px; padding:6px 10px; font-size:12.5px;" placeholder="Add package ID (e.g. com.app.id)" />
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <input type="text" id="new-pkg-input" class="form-control" style="width:280px; padding:6px 10px; font-size:12.5px;" placeholder="com.app.id or com.app.id | App Name" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomPackage();}" />
                 <button type="button" class="btn btn-outline btn-sm" onclick="addCustomPackage()">+ Add App</button>
               </div>
             </div>
@@ -804,6 +804,7 @@
     let installedAppsForSelected = [];
     let draftResidentHomeSet = new Set();
     let draftResidentNetSet = new Set();
+    const CUSTOM_APP_LABELS = {};
 
     const KNOWN_APPS = {
       'com.google.android.apps.nbu.paisa.user': 'Google Pay (UPI)',
@@ -821,6 +822,10 @@
       'com.google.android.webview': 'Android System WebView (Required)',
       'com.brahmacharikavach.control': 'Brahmachari Kavach (Required)'
     };
+
+    function getAppLabel(pkg) {
+      return CUSTOM_APP_LABELS[pkg] || KNOWN_APPS[pkg] || pkg;
+    }
 
     function initSupabase() {
       const url = DEFAULT_SUPABASE_URL.trim();
@@ -1139,7 +1144,7 @@
         const apps = usage.app_usage_json || {};
         const entries = Object.entries(apps);
         document.getElementById('det-app-usage').innerHTML = entries.length
-          ? entries.map(([pkg, mins]) => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border);"><span>${escapeHtml(KNOWN_APPS[pkg] || pkg)}</span><strong>${mins}m</strong></div>`).join('')
+          ? entries.map(([pkg, mins]) => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border);"><span>${escapeHtml(getAppLabel(pkg))}</span><strong>${mins}m</strong></div>`).join('')
           : 'No app usage data yet.';
       } else {
         document.getElementById('det-screen').textContent = '0m';
@@ -1165,7 +1170,7 @@
       if (!selectedDeviceId) return;
 
       const q = (document.getElementById('det-app-search')?.value || '').trim().toLowerCase();
-      const labelMap = { ...KNOWN_APPS };
+      const labelMap = { ...KNOWN_APPS, ...CUSTOM_APP_LABELS };
       installedAppsForSelected.forEach(item => {
         if (item?.pkg) labelMap[item.pkg] = item.label || item.pkg;
       });
@@ -1337,12 +1342,17 @@
       if (!currentPolicy) return;
       const allowed = new Set(currentPolicy.allowed_apps || []);
       const internet = new Set(currentPolicy.internet_allowed_apps || []);
-      const allPkgs = Array.from(new Set([...Object.keys(KNOWN_APPS), ...allowed, ...internet]));
+      const allPkgs = Array.from(new Set([
+        ...Object.keys(KNOWN_APPS),
+        ...Object.keys(CUSTOM_APP_LABELS),
+        ...allowed,
+        ...internet
+      ])).sort((a, b) => getAppLabel(a).localeCompare(getAppLabel(b)));
 
       document.getElementById('policy-apps-tbody').innerHTML = allPkgs.map(pkg => `
         <tr>
           <td>
-            <strong>${escapeHtml(KNOWN_APPS[pkg] || pkg)}</strong>
+            <strong>${escapeHtml(getAppLabel(pkg))}</strong>
             <div style="font-size:11.5px; color:var(--muted);">${escapeHtml(pkg)}</div>
           </td>
           <td style="text-align:center;">
@@ -1356,13 +1366,33 @@
     }
 
     function addCustomPackage() {
-      if (!currentPolicy) return;
       const input = document.getElementById('new-pkg-input');
-      const pkg = input.value.trim();
-      if (!pkg) return;
-      if (!currentPolicy.allowed_apps.includes(pkg)) currentPolicy.allowed_apps.push(pkg);
+      const raw = (input?.value || '').trim();
+      if (!raw) {
+        return showToast("Enter a package ID first (e.g. com.brave.browser).");
+      }
+
+      const [pkgPart, labelPart] = raw.split('|').map(s => s.trim());
+      const pkg = pkgPart.toLowerCase();
+      if (!/^[a-z0-9_]+(\.[a-z0-9_]+)+$/.test(pkg)) {
+        return showToast("Enter a valid package ID like com.brave.browser");
+      }
+
+      if (labelPart) CUSTOM_APP_LABELS[pkg] = labelPart;
+
+      const allowed = new Set(Array.from(document.querySelectorAll('.chk-allow:checked')).map(el => el.dataset.pkg));
+      const internet = new Set(Array.from(document.querySelectorAll('.chk-net:checked')).map(el => el.dataset.pkg));
+      allowed.add(pkg);
+
+      if (!currentPolicy) {
+        currentPolicy = { allowed_apps: [], internet_allowed_apps: [] };
+      }
+      currentPolicy.allowed_apps = Array.from(allowed);
+      currentPolicy.internet_allowed_apps = Array.from(internet);
+
       input.value = '';
       renderPolicyAppsTable();
+      showToast(`Added ${getAppLabel(pkg)}. Click "Save & Push Policy to All Phones" to apply.`);
     }
 
     document.getElementById('policy-form').addEventListener('submit', async (e) => {
