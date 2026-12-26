@@ -49,6 +49,7 @@
     .login-box { width: 100%; max-width: 390px; background: var(--surface); padding: 32px; border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.28); }
     .login-box h1 { font-size: 20px; text-align: center; margin-top: 10px; }
     .login-box p { font-size: 12.5px; color: var(--muted); text-align: center; margin-bottom: 20px; }
+    .login-err { color: var(--bad); background: var(--bad-bg); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-bottom: 12px; }
 
     /* Topbar */
     .topbar { position: sticky; top: 0; z-index: 50; background: var(--navy); color: #fff; padding: 12px 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
@@ -124,6 +125,7 @@
       </div>
       <h1>Kavach Control Center</h1>
       <p>Sign in to manage resident apps, internet & locks</p>
+      <div id="login-err" class="login-err hidden"></div>
       <div class="field"><label>Admin Email</label><input id="email" class="input" type="email" required /></div>
       <div class="field"><label>Password</label><input id="password" class="input" type="password" required /></div>
       <button id="login-btn" class="btn btn-primary" style="width:100%;padding:11px;">Sign In</button>
@@ -321,38 +323,73 @@
     const SUPABASE_URL = "https://loacdmtbfagqlnfpfmke.supabase.co";
     const SUPABASE_KEY = "sb_publishable_LHwLrmBjVXdF-WUvNr7WGg_XtH-cvq_";
 
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const $ = (id) => document.getElementById(id);
+    const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
     let devices = [], logs = [], policy = null, selectedId = null, installedApps = [], homeDraft = new Set(), netDraft = new Set(), channel = null;
 
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-    function toast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(window._t); window._t = setTimeout(() => el.classList.remove('show'), 3000); }
+    function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(window._t); window._t = setTimeout(() => el.classList.remove('show'), 3000); }
+    function setLoginError(msg) {
+      const el = $('login-err');
+      if (!msg) { el.textContent = ''; el.classList.add('hidden'); return; }
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
 
     function setPage(id) {
       document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
       document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('active', b.dataset.page === id));
-      document.getElementById(id).classList.remove('hidden');
+      $(id).classList.remove('hidden');
     }
 
-    document.getElementById('login-form').addEventListener('submit', async (e) => {
+    $('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: password.value });
-      if (error) return toast(error.message);
-      bootApp();
+      setLoginError('');
+      if (!sb) {
+        setLoginError('Supabase SDK failed to load. Check internet/ad-blocker and refresh.');
+        return;
+      }
+      const btn = $('login-btn');
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+      try {
+        const { error } = await sb.auth.signInWithPassword({
+          email: $('email').value.trim(),
+          password: $('password').value
+        });
+        if (error) {
+          setLoginError(error.message);
+          toast(error.message);
+          return;
+        }
+        await bootApp();
+      } catch (err) {
+        const msg = err?.message || 'Sign-in failed.';
+        setLoginError(msg);
+        toast(msg);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
+      }
     });
 
-    async function signOut() { if (channel) await sb.removeChannel(channel); await sb.auth.signOut(); location.reload(); }
+    async function signOut() { if (channel && sb) await sb.removeChannel(channel); if (sb) await sb.auth.signOut(); location.reload(); }
 
-    (async () => { const { data: { session } } = await sb.auth.getSession(); if (session) bootApp(); })();
+    (async () => {
+      if (!sb) { setLoginError('Supabase SDK failed to load. Check internet/ad-blocker and refresh.'); return; }
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) await bootApp();
+    })();
 
     async function bootApp() {
-      login-view.classList.add('hidden');
-      app-view.classList.remove('hidden');
+      $('login-view').classList.add('hidden');
+      $('app-view').classList.remove('hidden');
       await refreshAll();
       channel = sb.channel('kavach-admin')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'devices' }, async () => { await loadDevices(); if (selectedId) await loadResident(selectedId, false); })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'device_installed_apps' }, async (p) => { if ((p.new?.device_id || p.old?.device_id) === selectedId) { await loadInstalledApps(selectedId); renderAppMatrix(); } })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'audit_logs' }, async () => { await loadLogs(); if (selectedId) renderResidentLogs(); })
-        .subscribe(s => { document.getElementById('live-status').textContent = s === 'SUBSCRIBED' ? 'Live Realtime Connected' : s; });
+        .subscribe(s => { $('live-status').textContent = s === 'SUBSCRIBED' ? 'Live Realtime Connected' : s; });
     }
 
     async function refreshAll() { await Promise.all([loadDevices(), loadLogs(), loadPolicy()]); }
@@ -361,7 +398,7 @@
       const { data, error } = await sb.from('devices').select('*').order('created_at', { ascending: false });
       if (error) return toast('Devices: ' + error.message);
       devices = data || [];
-      const sel = document.getElementById('active-device-select');
+      const sel = $('active-device-select');
       sel.innerHTML = '<option value="">Select Resident Phone...</option>' + devices.map(d => `<option value="${d.id}">${esc(d.resident_name)} (${esc(d.room_no || '-')})</option>`).join('');
       if (!selectedId && devices[0]) selectedId = devices[0].id;
       if (selectedId) sel.value = selectedId;
@@ -378,24 +415,25 @@
       const { data } = await sb.from('admin_policies').select('*').eq('id', 'global').maybeSingle();
       if (!data) return;
       policy = data;
-      ['p-start','p-end'].forEach((id, i) => document.getElementById(id).value = (data[i ? 'lock_end' : 'lock_start'] || '22:00:00').slice(0,5));
-      document.getElementById('p-pin').value = data.admin_master_pin || '108108';
-      document.getElementById('p-sad-on').checked = !!data.sadhana_lock_enabled;
-      document.getElementById('p-sad-start').value = (data.sadhana_start || '05:00:00').slice(0,5);
-      document.getElementById('p-sad-end').value = (data.sadhana_end || '07:30:00').slice(0,5);
-      document.getElementById('p-dns').value = data.private_dns_host || 'family-filter-dns.cleanbrowsing.org';
+      $('p-start').value = (data.lock_start || '22:00:00').slice(0,5);
+      $('p-end').value = (data.lock_end || '10:00:00').slice(0,5);
+      $('p-pin').value = data.admin_master_pin || '108108';
+      $('p-sad-on').checked = !!data.sadhana_lock_enabled;
+      $('p-sad-start').value = (data.sadhana_start || '05:00:00').slice(0,5);
+      $('p-sad-end').value = (data.sadhana_end || '07:30:00').slice(0,5);
+      $('p-dns').value = data.private_dns_host || 'family-filter-dns.cleanbrowsing.org';
     }
 
     function updateStats() {
-      document.getElementById('s-total').textContent = devices.length;
-      document.getElementById('s-active').textContent = devices.filter(d => d.status === 'active' || d.status === 'unlocked').length;
-      document.getElementById('s-locked').textContent = devices.filter(d => d.status === 'locked').length;
-      document.getElementById('s-logs').textContent = logs.length;
+      $('s-total').textContent = devices.length;
+      $('s-active').textContent = devices.filter(d => d.status === 'active' || d.status === 'unlocked').length;
+      $('s-locked').textContent = devices.filter(d => d.status === 'locked').length;
+      $('s-logs').textContent = logs.length;
     }
 
     async function selectDevice(id) {
       selectedId = id || null;
-      if (!selectedId) { document.getElementById('resident-panel').classList.add('hidden'); document.getElementById('no-device-card').classList.remove('hidden'); return; }
+      if (!selectedId) { $('resident-panel').classList.add('hidden'); $('no-device-card').classList.remove('hidden'); return; }
       await loadResident(selectedId, true);
     }
 
@@ -407,10 +445,10 @@
     async function loadResident(id, resetDraft) {
       const dev = devices.find(d => d.id === id);
       if (!dev) return;
-      document.getElementById('no-device-card').classList.add('hidden');
-      document.getElementById('resident-panel').classList.remove('hidden');
-      document.getElementById('res-title').innerHTML = `${esc(dev.resident_name)} <span class="pill pill-${esc(dev.status)}">${esc(dev.status)}</span>`;
-      document.getElementById('res-meta').textContent = `Room ${dev.room_no || '-'} • Code ${dev.pairing_code} • ${dev.battery_level ?? 100}% • Synced ${dev.last_seen ? new Date(dev.last_seen).toLocaleTimeString() : 'never'}`;
+      $('no-device-card').classList.add('hidden');
+      $('resident-panel').classList.remove('hidden');
+      $('res-title').innerHTML = `${esc(dev.resident_name)} <span class="pill pill-${esc(dev.status)}">${esc(dev.status)}</span>`;
+      $('res-meta').textContent = `Room ${dev.room_no || '-'} • Code ${dev.pairing_code} • ${dev.battery_level ?? 100}% • Synced ${dev.last_seen ? new Date(dev.last_seen).toLocaleTimeString() : 'never'}`;
       if (resetDraft) {
         homeDraft = new Set(Array.isArray(dev.allowed_apps) ? dev.allowed_apps : []);
         netDraft = new Set(Array.isArray(dev.internet_allowed_apps) ? dev.internet_allowed_apps : []);
@@ -419,19 +457,19 @@
       renderAppMatrix(); renderResidentLogs();
       const today = new Date().toLocaleDateString('en-CA');
       const { data: u } = await sb.from('device_usage_daily').select('*').eq('device_id', id).eq('usage_date', today).maybeSingle();
-      document.getElementById('usage-summary').textContent = `${u?.total_screen_minutes || 0}m`;
+      $('usage-summary').textContent = `${u?.total_screen_minutes || 0}m`;
       const entries = Object.entries(u?.app_usage_json || {});
-      document.getElementById('usage-list').innerHTML = entries.length ? entries.map(([k,v]) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border)"><span>${esc(k)}</span><b>${v}m</b></div>`).join('') : 'No usage synced today.';
+      $('usage-list').innerHTML = entries.length ? entries.map(([k,v]) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border)"><span>${esc(k)}</span><b>${v}m</b></div>`).join('') : 'No usage synced today.';
     }
 
     function renderAppMatrix() {
-      const q = (document.getElementById('app-search').value || '').trim().toLowerCase();
+      const q = ($('app-search').value || '').trim().toLowerCase();
       const map = Object.fromEntries(installedApps.map(a => [a.pkg, a.label]));
       const pkgs = Array.from(new Set([...installedApps.map(a => a.pkg), ...homeDraft, ...netDraft]))
         .filter(p => !q || (map[p] || p).toLowerCase().includes(q) || p.toLowerCase().includes(q))
         .sort((a,b) => (map[a]||a).localeCompare(map[b]||b));
-      document.getElementById('app-counts').textContent = `Home: ${homeDraft.size} • Net: ${netDraft.size}`;
-      document.getElementById('app-rows').innerHTML = pkgs.length ? pkgs.map(pkg => `
+      $('app-counts').textContent = `Home: ${homeDraft.size} • Net: ${netDraft.size}`;
+      $('app-rows').innerHTML = pkgs.length ? pkgs.map(pkg => `
         <div class="app-row">
           <div class="app-meta"><strong>${esc(map[pkg] || pkg)}</strong><span>${esc(pkg)}</span></div>
           <div class="center"><input type="checkbox" data-k="home" data-p="${esc(pkg)}" ${homeDraft.has(pkg)?'checked':''}></div>
@@ -439,11 +477,11 @@
         </div>`).join('') : '<div class="app-row"><span class="muted">Open Kavach on the phone once to sync installed apps.</span></div>';
     }
 
-    document.getElementById('app-rows').addEventListener('change', (e) => {
+    $('app-rows').addEventListener('change', (e) => {
       const { k, p } = e.target.dataset; if (!k || !p) return;
       const set = k === 'home' ? homeDraft : netDraft;
       e.target.checked ? set.add(p) : set.delete(p);
-      document.getElementById('app-counts').textContent = `Home: ${homeDraft.size} • Net: ${netDraft.size}`;
+      $('app-counts').textContent = `Home: ${homeDraft.size} • Net: ${netDraft.size}`;
     });
 
     function bulkToggle(k, on) {
@@ -454,7 +492,7 @@
 
     async function saveResidentApps() {
       if (!selectedId) return;
-      const btn = document.getElementById('save-apps-btn'); btn.disabled = true;
+      const btn = $('save-apps-btn'); btn.disabled = true;
       const { error } = await sb.from('devices').update({ allowed_apps: [...homeDraft], internet_allowed_apps: [...netDraft] }).eq('id', selectedId);
       btn.disabled = false;
       toast(error ? error.message : 'Pushed to Android app!');
@@ -466,47 +504,60 @@
     async function lockAll() { if (!confirm('Lock all phones?')) return; const { error } = await sb.from('devices').update({ status: 'locked' }).neq('status', 'released'); toast(error ? error.message : 'Locked all'); await loadDevices(); }
 
     function renderFleet() {
-      const q = (document.getElementById('fleet-q').value || '').toLowerCase();
-      document.getElementById('fleet-rows').innerHTML = devices.filter(d => (d.resident_name||'').toLowerCase().includes(q) || (d.room_no||'').toLowerCase().includes(q))
+      const q = ($('fleet-q').value || '').toLowerCase();
+      $('fleet-rows').innerHTML = devices.filter(d => (d.resident_name||'').toLowerCase().includes(q) || (d.room_no||'').toLowerCase().includes(q))
         .map(d => `<tr><td><b>${esc(d.resident_name)}</b></td><td>${esc(d.room_no||'-')}</td><td><code>${esc(d.pairing_code)}</code></td><td><span class="pill pill-${esc(d.status)}">${esc(d.status)}</span></td><td>${d.battery_level??100}%</td><td>${d.last_seen?new Date(d.last_seen).toLocaleTimeString():'Never'}</td><td><button class="btn btn-ghost btn-sm" onclick="selectDevice('${d.id}');setPage('page-resident')">Manage</button></td></tr>`).join('');
     }
 
     function renderLogs() {
-      const f = document.getElementById('log-filter').value;
+      const f = $('log-filter').value;
       const rows = logs.filter(l => f === 'all' ? true : f === 'search' ? /SEARCH|URL|YOUTUBE|BROWSER|GOOGLE/i.test(l.event_type) : !/SEARCH|URL|YOUTUBE|BROWSER|GOOGLE/i.test(l.event_type));
-      document.getElementById('log-rows').innerHTML = rows.map(l => `<tr><td>${new Date(l.created_at).toLocaleTimeString()}</td><td>${esc(devices.find(d=>d.id===l.device_id)?.resident_name||'-')}</td><td><b>${esc(l.event_type)}</b></td><td>${esc(l.details||'')}</td></tr>`).join('');
+      $('log-rows').innerHTML = rows.map(l => `<tr><td>${new Date(l.created_at).toLocaleTimeString()}</td><td>${esc(devices.find(d=>d.id===l.device_id)?.resident_name||'-')}</td><td><b>${esc(l.event_type)}</b></td><td>${esc(l.details||'')}</td></tr>`).join('');
     }
 
     function renderResidentLogs() {
       const rows = logs.filter(l => l.device_id === selectedId).slice(0, 20);
-      document.getElementById('res-logs').innerHTML = rows.length ? rows.map(l => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><b>${esc(l.event_type)}</b>: ${esc(l.details||'')} <span class="muted">${new Date(l.created_at).toLocaleTimeString()}</span></div>`).join('') : 'No logs yet.';
+      $('res-logs').innerHTML = rows.length ? rows.map(l => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><b>${esc(l.event_type)}</b>: ${esc(l.details||'')} <span class="muted">${new Date(l.created_at).toLocaleTimeString()}</span></div>`).join('') : 'No logs yet.';
     }
 
-    document.getElementById('policy-form').addEventListener('submit', async (e) => {
+    $('policy-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const { error } = await sb.from('admin_policies').upsert({
-        id: 'global', lock_start: p-start.value+':00', lock_end: p-end.value+':00', admin_master_pin: p-pin.value.trim(),
-        sadhana_lock_enabled: p-sad-on.checked, sadhana_start: (p-sad-start.value||'05:00')+':00', sadhana_end: (p-sad-end.value||'07:30')+':00',
-        private_dns_host: p-dns.value, updated_at: new Date().toISOString()
+        id: 'global',
+        lock_start: $('p-start').value + ':00',
+        lock_end: $('p-end').value + ':00',
+        admin_master_pin: $('p-pin').value.trim(),
+        sadhana_lock_enabled: $('p-sad-on').checked,
+        sadhana_start: ($('p-sad-start').value || '05:00') + ':00',
+        sadhana_end: ($('p-sad-end').value || '07:30') + ':00',
+        private_dns_host: $('p-dns').value,
+        updated_at: new Date().toISOString()
       });
       toast(error ? error.message : 'Global policy saved');
     });
 
-    function previewSloka() { pv-ref.textContent = s-ref.value || 'BG 6.35'; pv-skt.textContent = s-skt.value || ''; pv-en.textContent = s-en.value || ''; }
-    document.getElementById('sloka-form').addEventListener('submit', async (e) => {
+    function previewSloka() { $('pv-ref').textContent = $('s-ref').value || 'BG 6.35'; $('pv-skt').textContent = $('s-skt').value || ''; $('pv-en').textContent = $('s-en').value || ''; }
+    $('sloka-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const { error } = await sb.from('spiritual_playlist').upsert({ display_date: s-date.value, verse_ref: s-ref.value.trim(), image_url: s-img.value.trim()||null, sanskrit_text: s-skt.value.trim(), english_translation: s-en.value.trim(), hindi_translation: s-hi.value.trim() }, { onConflict: 'display_date' });
+      const { error } = await sb.from('spiritual_playlist').upsert({
+        display_date: $('s-date').value,
+        verse_ref: $('s-ref').value.trim(),
+        image_url: $('s-img').value.trim() || null,
+        sanskrit_text: $('s-skt').value.trim(),
+        english_translation: $('s-en').value.trim(),
+        hindi_translation: $('s-hi').value.trim()
+      }, { onConflict: 'display_date' });
       toast(error ? error.message : 'Śloka saved');
     });
 
-    function openEnroll() { enroll-form.reset(); enroll-form.classList.remove('hidden'); enroll-done.classList.add('hidden'); enroll-modal.classList.remove('hidden'); }
-    function closeEnroll() { enroll-modal.classList.add('hidden'); }
-    document.getElementById('enroll-form').addEventListener('submit', async (e) => {
+    function openEnroll() { $('enroll-form').reset(); $('enroll-form').classList.remove('hidden'); $('enroll-done').classList.add('hidden'); $('enroll-modal').classList.remove('hidden'); }
+    function closeEnroll() { $('enroll-modal').classList.add('hidden'); }
+    $('enroll-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const code = String(Math.floor(100000 + Math.random()*900000));
-      const { error } = await sb.from('devices').insert({ resident_name: e-name.value.trim(), room_no: e-room.value.trim(), pairing_code: code, status: 'pending' });
+      const { error } = await sb.from('devices').insert({ resident_name: $('e-name').value.trim(), room_no: $('e-room').value.trim(), pairing_code: code, status: 'pending' });
       if (error) return toast(error.message);
-      e-code.textContent = code; enroll-form.classList.add('hidden'); enroll-done.classList.remove('hidden'); loadDevices();
+      $('e-code').textContent = code; $('enroll-form').classList.add('hidden'); $('enroll-done').classList.remove('hidden'); loadDevices();
     });
   </script>
 </body>
