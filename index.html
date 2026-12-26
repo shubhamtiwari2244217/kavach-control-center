@@ -7,124 +7,73 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
-      --bg: #f6f7fb;
-      --surface: #ffffff;
-      --ink: #0f172a;
-      --muted: #64748b;
-      --navy: #0f1d37;
-      --navy-2: #1e335c;
-      --gold: #d4a017;
-      --border: #e2e8f0;
-      --ok: #15803d;
-      --ok-bg: #dcfce7;
-      --warn: #b45309;
-      --warn-bg: #fef3c7;
-      --bad: #b91c1c;
-      --bad-bg: #fee2e2;
-      --r: 12px;
+      --bg: #f6f7fb; --surface: #ffffff; --ink: #0f172a; --muted: #64748b;
+      --navy: #0f1d37; --navy-2: #1e335c; --gold: #d4a017; --border: #e2e8f0;
+      --ok: #15803d; --ok-bg: #dcfce7; --warn: #b45309; --warn-bg: #fef3c7;
+      --bad: #b91c1c; --bad-bg: #fee2e2; --r: 12px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
     .hidden { display: none !important; }
-
-    /* Buttons & Badges */
-    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; border: 1px solid transparent; font-size: 13px; font-weight: 600; cursor: pointer; transition: .15s; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; border: 1px solid transparent; font-size: 13px; font-weight: 600; cursor: pointer; }
     .btn:disabled { opacity: .55; cursor: not-allowed; }
     .btn-primary { background: var(--navy); color: #fff; }
-    .btn-primary:hover { background: var(--navy-2); }
     .btn-gold { background: var(--gold); color: #0f172a; }
     .btn-danger { background: var(--bad); color: #fff; }
     .btn-ghost { background: #fff; color: var(--ink); border-color: var(--border); }
-    .btn-ghost:hover { background: #f8fafc; }
     .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
-
-    .pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .pill { display: inline-flex; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
     .pill-active { background: var(--ok-bg); color: var(--ok); }
     .pill-unlocked { background: #dbeafe; color: #1d4ed8; }
     .pill-locked { background: var(--bad-bg); color: var(--bad); }
     .pill-pending, .pill-released { background: var(--warn-bg); color: var(--warn); }
-
-    /* Login */
     .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: linear-gradient(150deg, var(--navy), var(--navy-2)); }
-    .login-box { width: 100%; max-width: 390px; background: var(--surface); padding: 32px; border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.28); }
-    .login-box h1 { font-size: 20px; text-align: center; margin-top: 10px; }
-    .login-box p { font-size: 12.5px; color: var(--muted); text-align: center; margin-bottom: 20px; }
+    .login-box { width: 100%; max-width: 390px; background: var(--surface); padding: 32px; border-radius: 16px; }
+    .login-box h1 { font-size: 20px; text-align: center; margin-bottom: 6px; }
+    .login-box p { font-size: 12.5px; color: var(--muted); text-align: center; margin-bottom: 18px; }
     .login-err { color: var(--bad); background: var(--bad-bg); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-bottom: 12px; }
-
-    /* Topbar */
     .topbar { position: sticky; top: 0; z-index: 50; background: var(--navy); color: #fff; padding: 12px 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand strong { font-size: 15px; display: block; }
-    .brand small { font-size: 11px; color: #fcd34d; }
     .topbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .select-device { background: #16294d; color: #fff; border: 1px solid #334e7d; border-radius: 8px; padding: 7px 11px; font-size: 13px; min-width: 220px; }
-
-    /* Layout */
     .wrap { max-width: 1220px; margin: 0 auto; padding: 22px 18px 64px; }
+    .diag { background: #fffbeb; border: 1px solid #f59e0b; color: #78350f; border-radius: var(--r); padding: 10px 14px; font-size: 12.5px; margin-bottom: 14px; }
     .stats { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
-    @media (max-width: 760px) { .stats { grid-template-columns: repeat(2, 1fr); } }
     .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 14px 16px; }
     .stat small { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; }
     .stat b { display: block; font-size: 24px; margin-top: 2px; }
-
     .nav { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 18px; overflow-x: auto; }
     .nav button { background: none; border: none; padding: 10px 16px; font-size: 13.5px; font-weight: 600; color: var(--muted); border-bottom: 2.5px solid transparent; cursor: pointer; white-space: nowrap; }
     .nav button.active { color: var(--navy); border-bottom-color: var(--gold); }
-
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 18px 20px; margin-bottom: 16px; }
     .card-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
     .card-top h2 { font-size: 15px; }
     .muted { color: var(--muted); font-size: 12.5px; }
-
     .field { margin-bottom: 12px; }
     .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 5px; }
     .input, select, textarea { width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13.5px; font-family: inherit; background: #fff; }
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
-    .grid-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; align-items: start; }
-    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
-
-    /* App Matrix */
     .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-    .app-list { border: 1px solid var(--border); border-radius: 10px; max-height: 460px; overflow-y: auto; }
+    .app-list { border: 1px solid var(--border); border-radius: 10px; max-height: 480px; overflow-y: auto; }
     .app-row { display: grid; grid-template-columns: 1fr 90px 90px; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
     .app-row.head { background: #f8fafc; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; position: sticky; top: 0; z-index: 2; }
-    .app-row:last-child { border-bottom: none; }
     .app-meta strong { display: block; font-size: 13.5px; }
     .app-meta span { font-size: 11px; color: var(--muted); word-break: break-all; }
     .center { text-align: center; }
     input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); cursor: pointer; }
-
-    /* Table */
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
-    th { font-size: 11px; color: var(--muted); text-transform: uppercase; background: #f8fafc; }
-
-    /* Toast & Modal */
     #toast { position: fixed; bottom: 20px; right: 20px; background: var(--navy); color: #fff; padding: 11px 16px; border-radius: 10px; border-left: 4px solid var(--gold); font-size: 13px; opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; z-index: 999; }
     #toast.show { opacity: 1; transform: translateY(0); }
     .backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: grid; place-items: center; padding: 16px; z-index: 200; }
     .modal { width: 100%; max-width: 420px; background: #fff; border-radius: 14px; padding: 22px; }
     .code-box { font-size: 30px; font-weight: 800; letter-spacing: 6px; text-align: center; padding: 14px; margin: 12px 0; border: 2px dashed var(--gold); border-radius: 10px; background: #f8fafc; }
-    .preview-phone { background: linear-gradient(160deg, #101b33, #241326); color: #fff; border-radius: 22px; padding: 20px; border: 5px solid #1e293b; }
-    .preview-phone .time { font-size: 32px; font-weight: 700; text-align: center; color: #fcd34d; }
-    .preview-phone .box { background: rgba(255,255,255,.08); border-radius: 12px; padding: 12px; margin-top: 12px; font-size: 12.5px; }
   </style>
 </head>
 <body>
   <div id="toast"></div>
 
-  <!-- LOGIN -->
   <section id="login-view" class="login-wrap">
     <form id="login-form" class="login-box">
-      <div class="center">
-        <svg width="46" height="46" viewBox="0 0 64 64" fill="none">
-          <path d="M32 4L8 14V30C8 45.5 18.2 58.6 32 62C45.8 58.6 56 45.5 56 30V14L32 4Z" fill="#0f1d37" stroke="#d4a017" stroke-width="3.5"/>
-          <path d="M25 18V36C25 39.5 28 42 32 42C36 42 39 39.5 39 36V18" stroke="#eab308" stroke-width="3.2" stroke-linecap="round"/>
-        </svg>
-      </div>
       <h1>Kavach Control Center</h1>
-      <p>Sign in to manage resident apps, internet & locks</p>
+      <p>Sign in to manage resident apps & locks</p>
       <div id="login-err" class="login-err hidden"></div>
       <div class="field"><label>Admin Email</label><input id="email" class="input" type="email" required /></div>
       <div class="field"><label>Password</label><input id="password" class="input" type="password" required /></div>
@@ -132,19 +81,11 @@
     </form>
   </section>
 
-  <!-- APP -->
   <div id="app-view" class="hidden">
     <header class="topbar">
-      <div class="brand">
-        <svg width="32" height="32" viewBox="0 0 64 64" fill="none">
-          <path d="M32 4L8 14V30C8 45.5 18.2 58.6 32 62C45.8 58.6 56 45.5 56 30V14L32 4Z" fill="#1e335c" stroke="#eab308" stroke-width="3.5"/>
-        </svg>
-        <div><strong>Kavach Control Center</strong><small id="live-status">Connecting Realtime...</small></div>
-      </div>
+      <div><strong>Kavach Control Center</strong> <small id="live-status" style="color:#fcd34d">Connecting...</small></div>
       <div class="topbar-right">
-        <select id="active-device-select" class="select-device" onchange="selectDevice(this.value)">
-          <option value="">Select Resident Phone...</option>
-        </select>
+        <select id="active-device-select" class="select-device" onchange="selectDevice(this.value)"></select>
         <button class="btn btn-gold btn-sm" onclick="openEnroll()">+ Enroll</button>
         <button class="btn btn-danger btn-sm" onclick="lockAll()">Lock All</button>
         <button class="btn btn-ghost btn-sm" onclick="refreshAll()">Sync</button>
@@ -153,6 +94,7 @@
     </header>
 
     <main class="wrap">
+      <div id="diag-banner" class="diag hidden"></div>
       <div class="stats">
         <div class="stat"><small>Phones</small><b id="s-total">0</b></div>
         <div class="stat"><small>Active / Open</small><b id="s-active" style="color:var(--ok)">0</b></div>
@@ -161,107 +103,42 @@
       </div>
 
       <nav class="nav">
-        <button class="active" data-page="page-resident" onclick="setPage('page-resident')">Resident Apps & Control</button>
-        <button data-page="page-fleet" onclick="setPage('page-fleet')">All Phones</button>
-        <button data-page="page-policy" onclick="setPage('page-policy')">Schedule & Defaults</button>
-        <button data-page="page-sloka" onclick="setPage('page-sloka')">Daily Śloka</button>
+        <button class="active" data-page="page-resident" onclick="setPage('page-resident')">Resident Apps</button>
+        <button data-page="page-policy" onclick="setPage('page-policy')">Global Policy</button>
       </nav>
 
-      <!-- PAGE 1: RESIDENT APPS & CONTROL -->
       <section id="page-resident" class="page">
-        <div id="no-device-card" class="card center">
-          <p class="muted">Enroll or select a resident phone in the top bar to manage its apps and internet.</p>
-        </div>
-
-        <div id="resident-panel" class="hidden">
-          <div class="card">
-            <div class="card-top">
-              <div>
-                <h2 id="res-title">Resident</h2>
-                <span class="muted" id="res-meta">Code • Battery • Last seen</span>
-              </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button class="btn btn-danger btn-sm" onclick="setStatus('locked')">Force Lock</button>
-                <button class="btn btn-ghost btn-sm" onclick="setStatus('active')">Schedule Mode</button>
-                <button class="btn btn-ghost btn-sm" onclick="setStatus('unlocked')">Unlock All</button>
-                <button class="btn btn-gold btn-sm" onclick="timedUnlock(15)">+15m</button>
-                <button class="btn btn-gold btn-sm" onclick="timedUnlock(60)">+1h</button>
-              </div>
-            </div>
-
-            <div class="toolbar">
-              <input id="app-search" class="input" style="max-width:260px" placeholder="Search installed app..." oninput="renderAppMatrix()" />
-              <button class="btn btn-ghost btn-sm" onclick="bulkToggle('home', true)">Home All</button>
-              <button class="btn btn-ghost btn-sm" onclick="bulkToggle('home', false)">Home None</button>
-              <button class="btn btn-ghost btn-sm" onclick="bulkToggle('net', true)">Net All</button>
-              <button class="btn btn-ghost btn-sm" onclick="bulkToggle('net', false)">Net None</button>
-              <span style="flex:1"></span>
-              <span class="muted" id="app-counts">0 apps</span>
-              <button id="save-apps-btn" class="btn btn-primary btn-sm" onclick="saveResidentApps()">Save & Push to Phone</button>
-            </div>
-
-            <div class="app-list">
-              <div class="app-row head"><div>App</div><div class="center">Home</div><div class="center">Internet</div></div>
-              <div id="app-rows"><div class="app-row"><span class="muted">No apps synced yet.</span></div></div>
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div class="card">
-              <div class="card-top"><h2>Today's Usage</h2><span class="muted" id="usage-summary">0m</span></div>
-              <div id="usage-list" class="muted">No usage synced today.</div>
-            </div>
-            <div class="card">
-              <div class="card-top"><h2>Resident Activity & Searches</h2></div>
-              <div id="res-logs" class="muted">No logs yet.</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- PAGE 2: ALL PHONES -->
-      <section id="page-fleet" class="page hidden">
-        <div class="card">
-          <div class="card-top"><h2>Enrolled Devices</h2><input id="fleet-q" class="input" style="max-width:240px" placeholder="Filter name or room..." oninput="renderFleet()" /></div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Resident</th><th>Room</th><th>Code</th><th>Status</th><th>Battery</th><th>Last Seen</th><th>Action</th></tr></thead>
-              <tbody id="fleet-rows"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card">
+        <div id="resident-panel" class="card hidden">
           <div class="card-top">
-            <h2>Audit & Search Logs</h2>
-            <select id="log-filter" class="input" style="max-width:200px" onchange="renderLogs()">
-              <option value="all">All Events</option>
-              <option value="search">Searches & URLs</option>
-              <option value="tamper">Tamper & PIN</option>
-            </select>
+            <div><h2 id="res-title">Resident</h2><span class="muted" id="res-meta"></span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-danger btn-sm" onclick="setStatus('locked')">Force Lock</button>
+              <button class="btn btn-ghost btn-sm" onclick="setStatus('active')">Schedule</button>
+              <button class="btn btn-ghost btn-sm" onclick="setStatus('unlocked')">Unlock All</button>
+              <button class="btn btn-gold btn-sm" onclick="timedUnlock(15)">+15m</button>
+            </div>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Time</th><th>Resident</th><th>Event</th><th>Details</th></tr></thead>
-              <tbody id="log-rows"></tbody>
-            </table>
+          <div class="toolbar">
+            <input id="app-search" class="input" style="max-width:220px" placeholder="Search app..." oninput="renderAppMatrix()" />
+            <button class="btn btn-ghost btn-sm" onclick="includeSystemDefaults()">Allow System Apps</button>
+            <span style="flex:1"></span>
+            <span class="muted" id="app-counts"></span>
+            <button id="save-apps-btn" class="btn btn-primary btn-sm" onclick="saveResidentApps()">Save & Push</button>
+          </div>
+          <div class="app-list">
+            <div class="app-row head"><div>App</div><div class="center">Home</div><div class="center">Internet</div></div>
+            <div id="app-rows"></div>
           </div>
         </div>
       </section>
 
-      <!-- PAGE 3: SCHEDULE & DEFAULTS -->
       <section id="page-policy" class="page hidden">
         <form id="policy-form" class="card">
-          <div class="card-top"><h2>Global Schedule & Fallback Defaults</h2><button class="btn btn-primary btn-sm" type="submit">Save Global Policy</button></div>
+          <div class="card-top"><h2>Global Schedule</h2><button id="save-policy-btn" class="btn btn-primary btn-sm" type="submit">Save Global Policy</button></div>
           <div class="grid-3">
             <div class="field"><label>Night Lock Start</label><input id="p-start" type="time" class="input" required /></div>
             <div class="field"><label>Night Lock End</label><input id="p-end" type="time" class="input" required /></div>
             <div class="field"><label>Admin PIN</label><input id="p-pin" type="text" class="input" maxlength="10" required /></div>
-          </div>
-          <div class="grid-3">
-            <div class="field"><label style="margin-top:26px;display:flex;gap:8px;align-items:center;"><input id="p-sad-on" type="checkbox" /> Morning Sādhana Lock</label></div>
-            <div class="field"><label>Sādhana Start</label><input id="p-sad-start" type="time" class="input" /></div>
-            <div class="field"><label>Sādhana End</label><input id="p-sad-end" type="time" class="input" /></div>
           </div>
           <div class="field" style="max-width:360px">
             <label>Private DNS</label>
@@ -273,36 +150,9 @@
           </div>
         </form>
       </section>
-
-      <!-- PAGE 4: DAILY SLOKA -->
-      <section id="page-sloka" class="page hidden">
-        <div class="grid-2">
-          <form id="sloka-form" class="card">
-            <div class="card-top"><h2>Daily Śloka</h2><button class="btn btn-primary btn-sm" type="submit">Save</button></div>
-            <div class="grid-3">
-              <div class="field"><label>Date</label><input id="s-date" type="date" class="input" required /></div>
-              <div class="field"><label>Verse</label><input id="s-ref" class="input" placeholder="BG 6.35" required oninput="previewSloka()" /></div>
-              <div class="field"><label>Image URL</label><input id="s-img" class="input" oninput="previewSloka()" /></div>
-            </div>
-            <div class="field"><label>Sanskrit</label><textarea id="s-skt" class="input" required oninput="previewSloka()"></textarea></div>
-            <div class="field"><label>English</label><textarea id="s-en" class="input" required oninput="previewSloka()"></textarea></div>
-            <div class="field"><label>Hindi</label><textarea id="s-hi" class="input" required oninput="previewSloka()"></textarea></div>
-          </form>
-          <div class="preview-phone">
-            <div class="muted" style="color:#fcd34d;text-align:center">LOCK SCREEN PREVIEW</div>
-            <div class="time">10:08 PM</div>
-            <div class="box">
-              <strong id="pv-ref" style="color:#fcd34d">BG 6.35</strong>
-              <p id="pv-skt" style="margin-top:6px">असंशयं महाबाहो मनो दुर्निग्रहं चलम् ।</p>
-              <p id="pv-en" class="muted" style="color:#e2e8f0;margin-top:6px">Practice and detachment curb the mind.</p>
-            </div>
-          </div>
-        </div>
-      </section>
     </main>
   </div>
 
-  <!-- ENROLL MODAL -->
   <div id="enroll-modal" class="backdrop hidden">
     <div class="modal">
       <div class="card-top"><h2>Enroll Phone</h2><button class="btn btn-ghost btn-sm" onclick="closeEnroll()">✕</button></div>
@@ -322,202 +172,181 @@
   <script>
     const SUPABASE_URL = "https://loacdmtbfagqlnfpfmke.supabase.co";
     const SUPABASE_KEY = "sb_publishable_LHwLrmBjVXdF-WUvNr7WGg_XtH-cvq_";
-
     const $ = (id) => document.getElementById(id);
     const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-    let devices = [], logs = [], policy = null, selectedId = null, installedApps = [], homeDraft = new Set(), netDraft = new Set(), channel = null;
+
+    const ESSENTIAL_SYSTEM_APPS = {
+      'com.google.android.dialer': 'Phone / Dialer',
+      'com.android.dialer': 'Phone / Dialer',
+      'com.google.android.apps.messaging': 'Messages (SMS / OTP)',
+      'com.android.mms': 'Messages (SMS / OTP)',
+      'com.google.android.contacts': 'Contacts',
+      'com.android.contacts': 'Contacts',
+      'com.google.android.deskclock': 'Clock & Alarm',
+      'com.android.deskclock': 'Clock & Alarm',
+      'com.google.android.calendar': 'Calendar',
+      'com.google.android.gms': 'Google Play Services',
+      'com.android.vending': 'Google Play Store',
+      'com.google.android.webview': 'Android System WebView',
+      'com.android.settings': 'Settings (System)'
+    };
+
+    let devices = [], logs = [], selectedId = null, installedApps = [];
+    let homeDraft = new Set(), netDraft = new Set(), channel = null;
 
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-    function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(window._t); window._t = setTimeout(() => el.classList.remove('show'), 3000); }
-    function setLoginError(msg) {
-      const el = $('login-err');
-      if (!msg) { el.textContent = ''; el.classList.add('hidden'); return; }
-      el.textContent = msg;
-      el.classList.remove('hidden');
-    }
-
-    function setPage(id) {
-      document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
-      document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('active', b.dataset.page === id));
-      $(id).classList.remove('hidden');
-    }
+    function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(window._t); window._t = setTimeout(() => el.classList.remove('show'), 3200); }
+    function setDiag(msg) { const el = $('diag-banner'); el.classList.toggle('hidden', !msg); el.textContent = msg || ''; }
+    function setLoginError(msg) { const el = $('login-err'); el.classList.toggle('hidden', !msg); el.textContent = msg || ''; }
+    function setPage(id) { document.querySelectorAll('.page').forEach(p => p.classList.add('hidden')); document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('active', b.dataset.page === id)); $(id).classList.remove('hidden'); }
 
     $('login-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      setLoginError('');
-      if (!sb) {
-        setLoginError('Supabase SDK failed to load. Check internet/ad-blocker and refresh.');
-        return;
-      }
-      const btn = $('login-btn');
-      btn.disabled = true;
-      btn.textContent = 'Signing in...';
-      try {
-        const { error } = await sb.auth.signInWithPassword({
-          email: $('email').value.trim(),
-          password: $('password').value
-        });
-        if (error) {
-          setLoginError(error.message);
-          toast(error.message);
-          return;
-        }
-        await bootApp();
-      } catch (err) {
-        const msg = err?.message || 'Sign-in failed.';
-        setLoginError(msg);
-        toast(msg);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Sign In';
-      }
+      e.preventDefault(); setLoginError('');
+      if (!sb) return setLoginError('Supabase SDK failed to load.');
+      const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+      if (error) { setLoginError(error.message); return; }
+      await bootApp();
     });
 
     async function signOut() { if (channel && sb) await sb.removeChannel(channel); if (sb) await sb.auth.signOut(); location.reload(); }
-
-    (async () => {
-      if (!sb) { setLoginError('Supabase SDK failed to load. Check internet/ad-blocker and refresh.'); return; }
-      const { data: { session } } = await sb.auth.getSession();
-      if (session) await bootApp();
-    })();
+    (async () => { if (sb) { const { data: { session } } = await sb.auth.getSession(); if (session) await bootApp(); } })();
 
     async function bootApp() {
-      $('login-view').classList.add('hidden');
-      $('app-view').classList.remove('hidden');
+      $('login-view').classList.add('hidden'); $('app-view').classList.remove('hidden');
       await refreshAll();
-      channel = sb.channel('kavach-admin')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'devices' }, async () => { await loadDevices(); if (selectedId) await loadResident(selectedId, false); })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'device_installed_apps' }, async (p) => { if ((p.new?.device_id || p.old?.device_id) === selectedId) { await loadInstalledApps(selectedId); renderAppMatrix(); } })
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'audit_logs' }, async () => { await loadLogs(); if (selectedId) renderResidentLogs(); })
-        .subscribe(s => { $('live-status').textContent = s === 'SUBSCRIBED' ? 'Live Realtime Connected' : s; });
+      channel = sb.channel('kavach-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'devices' }, () => loadDevices(false))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'device_installed_apps' }, () => { if (selectedId) loadInstalledApps(selectedId).then(renderAppMatrix); })
+        .subscribe(s => $('live-status').textContent = s === 'SUBSCRIBED' ? 'Live' : s);
     }
 
-    async function refreshAll() { await Promise.all([loadDevices(), loadLogs(), loadPolicy()]); }
+    async function refreshAll() { await Promise.all([loadDevices(true), loadLogs(), loadPolicy()]); }
 
-    async function loadDevices() {
+    async function loadDevices(resetDraft) {
       const { data, error } = await sb.from('devices').select('*').order('created_at', { ascending: false });
-      if (error) return toast('Devices: ' + error.message);
+      if (error) return setDiag('devices read error: ' + error.message);
       devices = data || [];
       const sel = $('active-device-select');
-      sel.innerHTML = '<option value="">Select Resident Phone...</option>' + devices.map(d => `<option value="${d.id}">${esc(d.resident_name)} (${esc(d.room_no || '-')})</option>`).join('');
+      sel.innerHTML = devices.map(d => `<option value="${d.id}">${esc(d.resident_name)} (${esc(d.room_no || '-')})</option>`).join('');
       if (!selectedId && devices[0]) selectedId = devices[0].id;
       if (selectedId) sel.value = selectedId;
-      updateStats(); renderFleet();
-      if (selectedId) await loadResident(selectedId, !homeDraft.size && !netDraft.size);
-    }
-
-    async function loadLogs() {
-      const { data } = await sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(100);
-      logs = data || []; updateStats(); renderLogs(); if (selectedId) renderResidentLogs();
-    }
-
-    async function loadPolicy() {
-      const { data } = await sb.from('admin_policies').select('*').eq('id', 'global').maybeSingle();
-      if (!data) return;
-      policy = data;
-      $('p-start').value = (data.lock_start || '22:00:00').slice(0,5);
-      $('p-end').value = (data.lock_end || '10:00:00').slice(0,5);
-      $('p-pin').value = data.admin_master_pin || '108108';
-      $('p-sad-on').checked = !!data.sadhana_lock_enabled;
-      $('p-sad-start').value = (data.sadhana_start || '05:00:00').slice(0,5);
-      $('p-sad-end').value = (data.sadhana_end || '07:30:00').slice(0,5);
-      $('p-dns').value = data.private_dns_host || 'family-filter-dns.cleanbrowsing.org';
-    }
-
-    function updateStats() {
       $('s-total').textContent = devices.length;
       $('s-active').textContent = devices.filter(d => d.status === 'active' || d.status === 'unlocked').length;
       $('s-locked').textContent = devices.filter(d => d.status === 'locked').length;
-      $('s-logs').textContent = logs.length;
+      if (selectedId) await selectDevice(selectedId, resetDraft);
     }
 
-    async function selectDevice(id) {
-      selectedId = id || null;
-      if (!selectedId) { $('resident-panel').classList.add('hidden'); $('no-device-card').classList.remove('hidden'); return; }
-      await loadResident(selectedId, true);
+    async function loadLogs() {
+      const { data } = await sb.from('audit_logs').select('id').limit(100);
+      $('s-logs').textContent = (data || []).length;
     }
 
-    async function loadInstalledApps(id) {
-      const { data } = await sb.from('device_installed_apps').select('package_name,app_label').eq('device_id', id).order('app_label');
-      installedApps = (data || []).map(r => ({ pkg: r.package_name, label: r.app_label || r.package_name }));
+    async function loadPolicy() {
+      const { data, error } = await sb.from('admin_policies').select('*').eq('id', 'global').maybeSingle();
+      if (error) return setDiag('admin_policies read error: ' + error.message);
+      if (!data) return;
+      $('p-start').value = (data.lock_start || '22:00:00').slice(0,5);
+      $('p-end').value = (data.lock_end || '10:00:00').slice(0,5);
+      $('p-pin').value = data.admin_master_pin || '108108';
+      $('p-dns').value = data.private_dns_host || 'family-filter-dns.cleanbrowsing.org';
     }
 
-    async function loadResident(id, resetDraft) {
+    async function selectDevice(id, resetDraft = true) {
+      selectedId = id;
       const dev = devices.find(d => d.id === id);
       if (!dev) return;
-      $('no-device-card').classList.add('hidden');
       $('resident-panel').classList.remove('hidden');
       $('res-title').innerHTML = `${esc(dev.resident_name)} <span class="pill pill-${esc(dev.status)}">${esc(dev.status)}</span>`;
-      $('res-meta').textContent = `Room ${dev.room_no || '-'} • Code ${dev.pairing_code} • ${dev.battery_level ?? 100}% • Synced ${dev.last_seen ? new Date(dev.last_seen).toLocaleTimeString() : 'never'}`;
+      $('res-meta').textContent = `Code ${dev.pairing_code} • Last seen ${dev.last_seen ? new Date(dev.last_seen).toLocaleTimeString() : 'never'}`;
       if (resetDraft) {
         homeDraft = new Set(Array.isArray(dev.allowed_apps) ? dev.allowed_apps : []);
         netDraft = new Set(Array.isArray(dev.internet_allowed_apps) ? dev.internet_allowed_apps : []);
+        Object.keys(ESSENTIAL_SYSTEM_APPS).forEach(pkg => {
+          if (pkg !== 'com.android.settings') homeDraft.add(pkg);
+          if (pkg === 'com.google.android.gms' || pkg === 'com.android.vending') netDraft.add(pkg);
+        });
       }
       await loadInstalledApps(id);
-      renderAppMatrix(); renderResidentLogs();
-      const today = new Date().toLocaleDateString('en-CA');
-      const { data: u } = await sb.from('device_usage_daily').select('*').eq('device_id', id).eq('usage_date', today).maybeSingle();
-      $('usage-summary').textContent = `${u?.total_screen_minutes || 0}m`;
-      const entries = Object.entries(u?.app_usage_json || {});
-      $('usage-list').innerHTML = entries.length ? entries.map(([k,v]) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border)"><span>${esc(k)}</span><b>${v}m</b></div>`).join('') : 'No usage synced today.';
+      renderAppMatrix();
+    }
+
+    async function loadInstalledApps(id) {
+      const { data, error } = await sb.from('device_installed_apps').select('package_name,app_label').eq('device_id', id).order('app_label');
+      if (error) setDiag('device_installed_apps read error: ' + error.message);
+      installedApps = (data || []).map(r => ({ pkg: r.package_name, label: r.app_label || r.package_name }));
+    }
+
+    function includeSystemDefaults() {
+      Object.keys(ESSENTIAL_SYSTEM_APPS).forEach(pkg => {
+        if (pkg !== 'com.android.settings') homeDraft.add(pkg);
+        if (pkg === 'com.google.android.gms' || pkg === 'com.android.vending') netDraft.add(pkg);
+      });
+      renderAppMatrix();
+      toast('Essential system apps enabled in draft. Click Save & Push.');
     }
 
     function renderAppMatrix() {
       const q = ($('app-search').value || '').trim().toLowerCase();
-      const map = Object.fromEntries(installedApps.map(a => [a.pkg, a.label]));
-      const pkgs = Array.from(new Set([...installedApps.map(a => a.pkg), ...homeDraft, ...netDraft]))
+      const map = { ...ESSENTIAL_SYSTEM_APPS, ...Object.fromEntries(installedApps.map(a => [a.pkg, a.label])) };
+      const pkgs = Array.from(new Set([...installedApps.map(a => a.pkg), ...homeDraft, ...netDraft, ...Object.keys(ESSENTIAL_SYSTEM_APPS)]))
         .filter(p => !q || (map[p] || p).toLowerCase().includes(q) || p.toLowerCase().includes(q))
         .sort((a,b) => (map[a]||a).localeCompare(map[b]||b));
       $('app-counts').textContent = `Home: ${homeDraft.size} • Net: ${netDraft.size}`;
-      $('app-rows').innerHTML = pkgs.length ? pkgs.map(pkg => `
+      $('app-rows').innerHTML = pkgs.map(pkg => `
         <div class="app-row">
           <div class="app-meta"><strong>${esc(map[pkg] || pkg)}</strong><span>${esc(pkg)}</span></div>
-          <div class="center"><input type="checkbox" data-k="home" data-p="${esc(pkg)}" ${homeDraft.has(pkg)?'checked':''}></div>
-          <div class="center"><input type="checkbox" data-k="net" data-p="${esc(pkg)}" ${netDraft.has(pkg)?'checked':''}></div>
-        </div>`).join('') : '<div class="app-row"><span class="muted">Open Kavach on the phone once to sync installed apps.</span></div>';
+          <div class="center"><input type="checkbox" data-kind="home" data-pkg="${esc(pkg)}" ${homeDraft.has(pkg) ? 'checked' : ''}></div>
+          <div class="center"><input type="checkbox" data-kind="net" data-pkg="${esc(pkg)}" ${netDraft.has(pkg) ? 'checked' : ''}></div>
+        </div>
+      `).join('');
     }
 
     $('app-rows').addEventListener('change', (e) => {
-      const { k, p } = e.target.dataset; if (!k || !p) return;
-      const set = k === 'home' ? homeDraft : netDraft;
-      e.target.checked ? set.add(p) : set.delete(p);
+      const input = e.target.closest('input[type="checkbox"][data-kind][data-pkg]');
+      if (!input) return;
+      const { kind, pkg } = input.dataset;
+      const set = kind === 'home' ? homeDraft : netDraft;
+      if (input.checked) set.add(pkg); else set.delete(pkg);
       $('app-counts').textContent = `Home: ${homeDraft.size} • Net: ${netDraft.size}`;
     });
-
-    function bulkToggle(k, on) {
-      const set = k === 'home' ? homeDraft : netDraft;
-      if (!on) set.clear(); else installedApps.forEach(a => set.add(a.pkg));
-      renderAppMatrix();
-    }
 
     async function saveResidentApps() {
       if (!selectedId) return;
       const btn = $('save-apps-btn'); btn.disabled = true;
-      const { error } = await sb.from('devices').update({ allowed_apps: [...homeDraft], internet_allowed_apps: [...netDraft] }).eq('id', selectedId);
+      const { data, error } = await sb
+        .from('devices')
+        .update({ allowed_apps: [...homeDraft], internet_allowed_apps: [...netDraft], last_seen: new Date().toISOString() })
+        .eq('id', selectedId)
+        .select('id');
       btn.disabled = false;
-      toast(error ? error.message : 'Pushed to Android app!');
-      await loadDevices();
+      if (error) { setDiag('devices update error: ' + error.message); return toast(error.message); }
+      if (!data || data.length === 0) {
+        setDiag('Update returned 0 rows — check Supabase RLS UPDATE policy on public.devices.');
+        return toast('Save blocked by RLS (0 rows updated).');
+      }
+      setDiag('');
+      toast(`Pushed ${homeDraft.size} Home & ${netDraft.size} Net apps to phone.`);
     }
 
-    async function setStatus(status) { if (!selectedId) return; const { error } = await sb.from('devices').update({ status, force_lock_until: null, temp_unlock_until: null }).eq('id', selectedId); toast(error ? error.message : `Status: ${status}`); await loadDevices(); }
-    async function timedUnlock(mins) { if (!selectedId) return; const { error } = await sb.from('devices').update({ status: 'active', temp_unlock_until: new Date(Date.now()+mins*60000).toISOString() }).eq('id', selectedId); toast(error ? error.message : `Unlocked ${mins}m`); await loadDevices(); }
-    async function lockAll() { if (!confirm('Lock all phones?')) return; const { error } = await sb.from('devices').update({ status: 'locked' }).neq('status', 'released'); toast(error ? error.message : 'Locked all'); await loadDevices(); }
-
-    function renderFleet() {
-      const q = ($('fleet-q').value || '').toLowerCase();
-      $('fleet-rows').innerHTML = devices.filter(d => (d.resident_name||'').toLowerCase().includes(q) || (d.room_no||'').toLowerCase().includes(q))
-        .map(d => `<tr><td><b>${esc(d.resident_name)}</b></td><td>${esc(d.room_no||'-')}</td><td><code>${esc(d.pairing_code)}</code></td><td><span class="pill pill-${esc(d.status)}">${esc(d.status)}</span></td><td>${d.battery_level??100}%</td><td>${d.last_seen?new Date(d.last_seen).toLocaleTimeString():'Never'}</td><td><button class="btn btn-ghost btn-sm" onclick="selectDevice('${d.id}');setPage('page-resident')">Manage</button></td></tr>`).join('');
+    async function setStatus(status) {
+      if (!selectedId) return;
+      const { error } = await sb.from('devices').update({ status, force_lock_until: null, temp_unlock_until: null }).eq('id', selectedId);
+      toast(error ? error.message : `Status: ${status}`);
+      await loadDevices(false);
     }
 
-    function renderLogs() {
-      const f = $('log-filter').value;
-      const rows = logs.filter(l => f === 'all' ? true : f === 'search' ? /SEARCH|URL|YOUTUBE|BROWSER|GOOGLE/i.test(l.event_type) : !/SEARCH|URL|YOUTUBE|BROWSER|GOOGLE/i.test(l.event_type));
-      $('log-rows').innerHTML = rows.map(l => `<tr><td>${new Date(l.created_at).toLocaleTimeString()}</td><td>${esc(devices.find(d=>d.id===l.device_id)?.resident_name||'-')}</td><td><b>${esc(l.event_type)}</b></td><td>${esc(l.details||'')}</td></tr>`).join('');
+    async function timedUnlock(mins) {
+      if (!selectedId) return;
+      const { error } = await sb.from('devices').update({ status: 'active', temp_unlock_until: new Date(Date.now() + mins * 60000).toISOString() }).eq('id', selectedId);
+      toast(error ? error.message : `Unlocked ${mins}m`);
+      await loadDevices(false);
     }
 
-    function renderResidentLogs() {
-      const rows = logs.filter(l => l.device_id === selectedId).slice(0, 20);
-      $('res-logs').innerHTML = rows.length ? rows.map(l => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><b>${esc(l.event_type)}</b>: ${esc(l.details||'')} <span class="muted">${new Date(l.created_at).toLocaleTimeString()}</span></div>`).join('') : 'No logs yet.';
+    async function lockAll() {
+      if (!confirm('Lock all phones?')) return;
+      const { error } = await sb.from('devices').update({ status: 'locked' }).neq('status', 'released');
+      toast(error ? error.message : 'Locked all');
+      await loadDevices(false);
     }
 
     $('policy-form').addEventListener('submit', async (e) => {
@@ -527,37 +356,21 @@
         lock_start: $('p-start').value + ':00',
         lock_end: $('p-end').value + ':00',
         admin_master_pin: $('p-pin').value.trim(),
-        sadhana_lock_enabled: $('p-sad-on').checked,
-        sadhana_start: ($('p-sad-start').value || '05:00') + ':00',
-        sadhana_end: ($('p-sad-end').value || '07:30') + ':00',
         private_dns_host: $('p-dns').value,
         updated_at: new Date().toISOString()
-      });
-      toast(error ? error.message : 'Global policy saved');
-    });
-
-    function previewSloka() { $('pv-ref').textContent = $('s-ref').value || 'BG 6.35'; $('pv-skt').textContent = $('s-skt').value || ''; $('pv-en').textContent = $('s-en').value || ''; }
-    $('sloka-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const { error } = await sb.from('spiritual_playlist').upsert({
-        display_date: $('s-date').value,
-        verse_ref: $('s-ref').value.trim(),
-        image_url: $('s-img').value.trim() || null,
-        sanskrit_text: $('s-skt').value.trim(),
-        english_translation: $('s-en').value.trim(),
-        hindi_translation: $('s-hi').value.trim()
-      }, { onConflict: 'display_date' });
-      toast(error ? error.message : 'Śloka saved');
+      }, { onConflict: 'id' });
+      toast(error ? error.message : 'Global policy saved.');
     });
 
     function openEnroll() { $('enroll-form').reset(); $('enroll-form').classList.remove('hidden'); $('enroll-done').classList.add('hidden'); $('enroll-modal').classList.remove('hidden'); }
     function closeEnroll() { $('enroll-modal').classList.add('hidden'); }
     $('enroll-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const code = String(Math.floor(100000 + Math.random()*900000));
+      const code = String(Math.floor(100000 + Math.random() * 900000));
       const { error } = await sb.from('devices').insert({ resident_name: $('e-name').value.trim(), room_no: $('e-room').value.trim(), pairing_code: code, status: 'pending' });
       if (error) return toast(error.message);
-      $('e-code').textContent = code; $('enroll-form').classList.add('hidden'); $('enroll-done').classList.remove('hidden'); loadDevices();
+      $('e-code').textContent = code; $('enroll-form').classList.add('hidden'); $('enroll-done').classList.remove('hidden');
+      await loadDevices(false);
     });
   </script>
 </body>
